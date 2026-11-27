@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ScoreState } from '../src/core/score.js';
+import { ScoreState } from './score.js';
 
 test('连击倍率分档', () => {
   const score = new ScoreState();

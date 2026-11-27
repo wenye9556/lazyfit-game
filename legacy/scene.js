@@ -10,9 +10,9 @@ import {
   NOTE_W,
   NOTE_H,
   APPROACH_MS,
-} from '../config/constants.js';
-import { PALETTE } from '../config/palette.js';
-import { ACTIONS_BY_LANE } from '../config/actions.js';
+} from './constants.js';
+import { PALETTE } from './palette.js';
+import { ACTIONS_BY_LANE } from './actions.js';
 import { drawSprite, COACH_IDLE } from './pixel.js';
 
 const DEBUG = new URLSearchParams(location.search).has('debug');

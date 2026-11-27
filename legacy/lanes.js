@@ -6,8 +6,8 @@ import {
   LANE_W,
   SWIPE_THRESHOLD,
   SWIPE_ORIGIN_MAX_Y,
-} from '../config/constants.js';
-import { ACTIONS_BY_LANE } from '../config/actions.js';
+} from './constants.js';
+import { ACTIONS_BY_LANE } from './actions.js';
 
 // 触摸 / 鼠标 → 轨道 + 手势
 // 左轨只认下滑，中轨只认上滑，右轨 touchstart 即点击

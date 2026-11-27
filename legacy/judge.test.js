@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judgeNote, findNearest } from '../src/core/judge.js';
-import { TAP_WINDOWS, SWIPE_WINDOWS } from '../src/config/constants.js';
+import { judgeNote, findNearest } from './judge.js';
+import { TAP_WINDOWS, SWIPE_WINDOWS } from './constants.js';
 
 function makeNote(overrides = {}) {
   return {

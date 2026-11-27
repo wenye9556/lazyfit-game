@@ -1,4 +1,4 @@
-import { BEAT_MS } from '../config/constants.js';
+import { BEAT_MS } from './constants.js';
 
 // Day 1 手感测试谱面：24 个音符，三个动作轮流出现
 // 前 8 个每 2 拍一个，中间 8 个每拍一个，最后 8 个再放慢

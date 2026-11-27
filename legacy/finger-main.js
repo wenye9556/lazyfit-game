@@ -6,15 +6,15 @@ import {
   SWIPE_WINDOWS,
   GHOST_MS,
   TEST_CHART_BEATS,
-} from './config/constants.js';
-import { PALETTE } from './config/palette.js';
-import { ACTIONS_BY_LANE } from './config/actions.js';
-import { Clock } from './core/clock.js';
-import { buildTestChart } from './core/chart.js';
-import { judgeNote, findNearest } from './core/judge.js';
-import { ScoreState } from './core/score.js';
-import { LaneInput } from './input/lanes.js';
-import { drawScene } from './render/scene.js';
+} from './constants.js';
+import { PALETTE } from './palette.js';
+import { ACTIONS_BY_LANE } from './actions.js';
+import { Clock } from './clock.js';
+import { buildTestChart } from './chart.js';
+import { judgeNote, findNearest } from './judge.js';
+import { ScoreState } from './score.js';
+import { LaneInput } from './lanes.js';
+import { drawScene } from './scene.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
