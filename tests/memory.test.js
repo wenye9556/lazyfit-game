@@ -16,6 +16,7 @@ function makeReport(overrides = {}) {
     mode: 'motion',
     completedSets: 3,
     totalReps: 35,
+    totalSets: 3,
     earlyExit: false,
     rhythmCv: 0.14,
     sets: [{ label: '深蹲' }],
@@ -67,7 +68,17 @@ test('存档损坏不崩溃', () => {
   const storage = makeStorage();
   storage.setItem('lazyfit.memory.v1', '{broken json');
   const memory = loadMemory(storage);
-  assert.deepEqual(memory, { lessons: {} });
+  assert.deepEqual(memory.lessons, {});
+  assert.deepEqual(memory.completed, {});
+});
+
+test('完整课程写入毕业进度，提前结束不写完成标记', () => {
+  const storage = makeStorage();
+  saveReport(makeReport(), storage);
+  assert.equal(loadMemory(storage).completed['1-1'], true);
+  const earlyStorage = makeStorage();
+  saveReport(makeReport({ earlyExit: true, completedSets: 1 }), earlyStorage);
+  assert.equal(loadMemory(earlyStorage).completed['1-1'], undefined);
 });
 
 test('台词不含违禁评价（姿势/体力/卡路里/蹲了一半）', () => {

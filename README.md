@@ -1,0 +1,99 @@
+# 动起来！懒惰怪
+
+一款零依赖、竖屏、像素风的一分钟健身游戏。你带阿辰完成三次课，也带那句“算了吧”一起动起来。
+
+## 现在可以玩什么
+
+- **完整三课**：敢动 → 不用标准 → 我也能开始（毕业课）。
+- **三种输入**：真实动作、自主跟练、安静跟拍。
+- **三种活动方式**：站立、低冲击、坐姿。
+- 呼吸引导、暂停恢复、提前结束、本地课程进度、教练记忆台词。
+- 懒惰怪三阶段与毕业转变、原创程序化音乐、PNG 分享卡。
+- 独立传感器真机诊断页：录制、导入、回放和扰动测试。
+
+## 运行
+
+无需安装依赖或构建。
+
+```powershell
+python -m http.server 4173
+```
+
+打开：
+
+- 游戏：`http://localhost:4173/`
+- 传感器测试：`http://localhost:4173/motion-test.html`
+
+ES Modules 不能通过双击 `file://` 运行。真实动作在手机上需要 **HTTPS**，可使用 GitHub Pages 部署版。
+
+## 输入说明
+
+| 模式 | 操作 | 数据含义 |
+|---|---|---|
+| 自主跟练 | 跟着声音/画面做；可点“完成本组” | 自我记录，不声称传感器计数 |
+| 真实动作 | 手机握胸前，完成静止与两次预备校准 | 深蹲/踏步实测；引导补足会单列 |
+| 安静跟拍 | 深蹲下滑；踏步左右点击或 A/D | 跟拍成绩，不冒充真实训练 |
+
+通用：
+
+- `Space`：开始/暂停/进入恢复倒数；
+- `Esc`：暂停；
+- 停止：按住按钮 0.6 秒；
+- 切后台自动冻结，返回后 3-2-1；
+- 低冲击和坐姿不套用站立传感器阈值。
+
+## 测试
+
+```powershell
+node --test
+```
+
+当前基线：**39/39 通过**。其中 31 项覆盖当前作品，8 项属于 `legacy/` 冻结原型的历史回归。
+
+浏览器自动验收需要静态服务器和远程调试 Chrome：
+
+```powershell
+& "C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --remote-debugging-port=9222 --user-data-dir=".screenshots\chrome-profile" --window-size=540,960 "http://localhost:4173/"
+node scripts/browser-smoke.mjs
+```
+
+脚本输出截图与 `.screenshots/smoke-result.json`。真机清单见 [TESTING.md](TESTING.md)。
+
+## 部署
+
+把整个目录作为静态站点发布，入口为 `index.html`，无需构建。GitHub Pages 选择当前发布分支的根目录即可。
+
+`scripts/push-api.mjs` 是网络阻断时的可选后备，需要已登录的 GitHub CLI：
+
+```powershell
+node scripts/push-api.mjs "feat: complete three-lesson release"
+```
+
+它包含未跟踪但未忽略的新文件，且不允许强制覆盖远端分支。正常环境优先使用标准 `git push`。
+
+## 目录
+
+```text
+index.html / motion-test.html
+src/core/         检测与校准协调
+src/platform/     DeviceMotion 生命周期
+src/lesson/       三课、状态机、故事、音频、输入、场景
+src/render/       像素绘制缓存
+tests/            Node 测试
+scripts/          浏览器验收与部署后备
+legacy/           冻结旧原型，不再维护
+```
+
+## 诚实限制
+
+- 加速度计只能估计运动信号，**不能判断膝盖、背部、蹲深或标准姿势**。
+- 合成物理测试通过不等于手机真机通过；发布前按 `TESTING.md` 验收。
+- 不计算真实卡路里，不提供医疗、健康或姿势建议。
+- 传感器数据本地处理；原始记录仅在用户主动下载时导出。
+- 语音提示使用系统 Web Speech，可关闭；严格离线场景请关闭语音。
+
+## 安全与版权
+
+疼痛、头晕或气短时立即停止。默认无跳跃、无器械；建议握稳手机并使用挂绳。
+
+音乐、美术和界面均为代码生成/原创；无第三方音频、图片或字体文件。详见 [CREDITS.md](CREDITS.md)。旧版返工证据保留在 `legacy/`，不再作为开发基础。
