@@ -17,6 +17,14 @@ node --test
 
 浏览器冒烟测试见 `README.md`，通过标准为 `errors: []` 和 10 项流程检查。
 
+**冒烟纪律（2026-11-27 踩坑后确立）**：
+
+- 验收按**状态机驱动**（`window.__lz` 只读句柄），禁止固定秒数猜测；异步音频启动时序不稳定；
+- 必须禁用浏览器缓存（`Network.setCacheDisabled`）：静态服务器无缓存协商头，Chrome 按 Last-Modified 启发式缓存旧模块，**会测到一小时前的代码**；
+- 键盘输入用 `Input.dispatchKeyEvent`（CDP 原生管道）；`new KeyboardEvent` 合成事件不可信；
+- 断言用**完成态**（setResults/completedSets）而非瞬态计数——正好完成目标时 reps 会清零；
+- 会话时间轴为**墙钟驱动**（后台 1Hz 节流不拉伸训练）；rAF 停摆时 watchdog 补帧——这两条既是测试也是真实用户环境的保命设计。
+
 ## 2. 真机矩阵
 
 至少一台 Android Chrome；若有条件，增加 iOS Safari。每项记录设备、系统、浏览器、采样率、实际次数、检测次数、误判和 JSON 文件名。
