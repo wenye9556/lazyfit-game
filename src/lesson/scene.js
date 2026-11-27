@@ -88,10 +88,13 @@ function characters(ctx, state, now, report = false) {
   const lazySet = LAZY_SETS[Math.min(3, stage)] || LAZY_SETS[1];
   const reduced = state.reducedMotion;
 
-  // ---- 布局：阿辰中左、懒惰怪在旁、教练右侧 ----
+  // ---- 布局：阿辰中左、懒惰怪、教练右侧 ----
   const cs = report ? 4.5 : 4.8;   // 阿辰比例（32px 矩阵 → 约 150px）
-  const ls = report ? 2.1 : 2.3;   // 懒惰怪比例（40px 矩阵）
   const ks = report ? 3.2 : 3.6;   // 教练比例
+  // 第1课懒惰怪趴在阿辰肩上（design §6.2 的标志性构图），约肩宽一半；
+  // 第2/3课下地独立站立
+  const onShoulder = stage === 1 && !report && phase?.type !== 'transform';
+  const ls = report ? 2.1 : onShoulder ? 1.3 : 2.3;
 
   let customerX = report ? 130 : 96;
   let customerY = report ? 132 : 138;
@@ -125,15 +128,22 @@ function characters(ctx, state, now, report = false) {
   if (phaseType === 'rest' && !reduced) {
     const breath = Math.sin(Math.min(1, session.phaseElapsed / 6000) * Math.PI * 2) * 2.5;
     customerY += breath;
-    lazyY += breath * 0.7;
+    if (!onShoulder) lazyY += breath * 0.7;
   }
 
   // 待机呼吸：轻微的上下浮动，让角色"活着"
   if (!reduced && !report && phaseType !== 'set' && phaseType !== 'transform') {
     const idle = Math.sin(now / 620) * 1.6;
     customerY += idle;
-    lazyY += Math.sin(now / 780 + 1.2) * 1.3;
+    if (!onShoulder) lazyY += Math.sin(now / 780 + 1.2) * 1.3;
     coachY += Math.sin(now / 700 + 0.5) * 1.2;
+  }
+
+  // 肩上姿态：懒惰怪锚定在阿辰右肩，随身体起伏（深蹲时肩膀下沉约 3 行像素）
+  if (onShoulder) {
+    lazyX = customerX + 17.5 * cs - 20 * ls;
+    lazyY = customerY + 17 * cs - 31 * ls + 2;
+    if (cPoseKey === 'squat') lazyY += 3 * cs;
   }
 
   // 转变演出：懒惰怪走向阿辰，俯身又起身
@@ -149,21 +159,21 @@ function characters(ctx, state, now, report = false) {
   }
   if (phaseType !== 'transform' && !report) bandVisible = stage === 3;
 
-  // 阴影
+  // 阴影（肩上的懒惰怪没有地面投影）
   ctx.fillStyle = 'rgba(0,0,0,.28)';
   const shadows = [
     [customerX + 16 * cs, customerY + 31 * cs, 15 * cs],
-    [lazyX + 20 * ls, lazyY + 30.5 * ls, 16 * ls],
     [coachX + 16 * ks, coachY + 24.5 * ks, 13 * ks],
   ];
+  if (!onShoulder) shadows.splice(1, 0, [lazyX + 20 * ls, lazyY + 30.5 * ls, 16 * ls]);
   for (const [sx, sy, rx] of shadows) {
     ctx.beginPath(); ctx.ellipse(sx, sy, rx, rx * 0.16, 0, 0, Math.PI * 2); ctx.fill();
   }
 
-  // 绘制顺序：教练后景 → 懒惰怪 → 阿辰前景
+  // 绘制顺序：教练后景 → 阿辰 → 懒惰怪压肩（肩上）/ 或懒惰怪在前景（地面）
   drawSpriteCached(ctx, COACH32, coachX, coachY, ks, COACH_COLORS, 'coach32');
-  drawSpriteCached(ctx, lPose, lazyX, lazyY, ls, lazySet.colors, `lazy-s${stage}-${lPoseKey}`);
   drawSpriteCached(ctx, cPose, customerX, customerY, cs, CUSTOMER_COLORS, `customer-${cPoseKey}`);
+  drawSpriteCached(ctx, lPose, lazyX, lazyY, ls, lazySet.colors, `lazy-s${stage}-${lPoseKey}`);
 
   // 未拆封的毛巾（1-1 搭在阿辰肩上，之后搭在手臂上）
   ctx.fillStyle = '#FFF4DE';

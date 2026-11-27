@@ -261,7 +261,7 @@ function beginSession() {
   });
   state.session = session;
   setScreen('playing');
-  session.start();
+  session.start(performance.now());
 }
 
 function handleMotionRep(event) {
@@ -278,7 +278,7 @@ function handleMotionRep(event) {
 
 function pauseSession() {
   if (state.screen !== 'playing') return;
-  state.session?.pause();
+  state.session?.pause(performance.now());
   state.audio?.pause();
   state.motion?.pause();
   setScreen('paused');
@@ -294,7 +294,7 @@ function beginResumeCountdown() {
 }
 
 function finishResumeCountdown() {
-  state.session?.resume();
+  state.session?.resume(performance.now());
   state.audio?.resume();
   state.motion?.resume();
   setScreen('playing');
@@ -412,7 +412,7 @@ document.addEventListener('visibilitychange', () => {
     if (state.screen === 'countdown') {
       // 倒数期间切后台：倒数作废，退回暂停态，回来后重新 3-2-1
       state.hiddenPaused = true;
-      state.session?.pause();
+      state.session?.pause(performance.now());
       state.audio?.pause();
       state.motion?.pause();
       setScreen('paused');
@@ -435,6 +435,7 @@ function resize() {
 window.addEventListener('resize', resize);
 
 let last = performance.now();
+let lastFrameAt = performance.now();
 // 真实动作信号波形环形缓冲（design：信号→计数→怪物反应的可视化证据链）
 const signalRing = [];
 const SIGNAL_CAP = 96;
@@ -442,6 +443,7 @@ const SIGNAL_CAP = 96;
 function frame(now) {
   const dt = Math.min(100, Math.max(0, now - last));
   last = now;
+  lastFrameAt = performance.now();
   if (state.screen === 'countdown') {
     const remain = state.countdownUntil - now;
     const value = Math.max(1, Math.ceil(remain / 1000));
@@ -452,7 +454,7 @@ function frame(now) {
     if (remain <= 0) finishResumeCountdown();
   }
   if (state.screen === 'playing' && state.session) {
-    state.session.update(dt);
+    state.session.tick(now);
     const phase = state.session.phase;
     const set = state.session.currentSet;
     if (phase?.type === 'set' && set && !state.session.paused) {
@@ -487,3 +489,24 @@ resize();
 updateUI();
 showStatus('');
 requestAnimationFrame(frame);
+
+// rAF 兜底：无头/受限渲染环境 rAF 可能不产帧，游戏主循环会假死。
+// watchdog 发现 100ms 无帧就手动补一帧；正常浏览器下它永远不触发。
+setInterval(() => {
+  if (performance.now() - lastFrameAt > 100) frame(performance.now());
+}, 50);
+
+// 自动化验收只读句柄：browser-smoke 按状态机驱动，不猜秒数
+Object.defineProperty(window, '__lz', {
+  get: () => ({
+    screen: state.screen,
+    phaseType: state.session?.phase?.type || null,
+    setIndex: state.session?.phase?.setIndex ?? null,
+    reps: state.session?.totalCurrentReps ?? 0,
+    completedSets: state.session?.completedSets ?? 0,
+    setResults: state.session?.setResults?.length ?? 0,
+    finished: Boolean(state.session?.finished),
+    mode: state.mode,
+    lessonId: state.lesson.id,
+  }),
+});

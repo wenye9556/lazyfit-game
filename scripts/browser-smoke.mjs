@@ -47,13 +47,42 @@ async function shot(name) {
   const result = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   await writeFile(new URL(`../.screenshots/${name}.png`, import.meta.url), Buffer.from(result.data, 'base64'));
 }
-async function assertScreen(screen) {
-  const actual = await evaluate('document.querySelector("#stage").dataset.screen');
-  if (actual !== screen) throw new Error(`期望 ${screen}，实际 ${actual}`);
+async function assertScreen(screen, timeoutMs = 2800) {
+  // 轮询而非死等：异步音频启动/渲染时序在无头环境不稳定
+  const deadline = Date.now() + timeoutMs;
+  let actual = '';
+  while (Date.now() < deadline) {
+    actual = await evaluate('document.querySelector("#stage").dataset.screen');
+    if (actual === screen) return;
+    await wait(120);
+  }
+  throw new Error(`期望 ${screen}，实际 ${actual}`);
+}
+
+async function lz() {
+  return evaluate('window.__lz ? JSON.parse(JSON.stringify(window.__lz)) : null');
+}
+
+async function waitFor(predicateDesc, expression, timeoutMs = 12000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await evaluate(expression)) return;
+    await wait(150);
+  }
+  throw new Error(`等待超时: ${predicateDesc}`);
+}
+
+// 引导模式完整跑完当前组（组进入 → 自动计数到目标 → setEnd）
+async function completeGuidedSet(expectedSetIndex) {
+  await waitFor(`进入第 ${expectedSetIndex} 组`, `window.__lz && window.__lz.phaseType === 'set' && window.__lz.setIndex === ${expectedSetIndex}`);
+  await waitFor(`第 ${expectedSetIndex} 组结束`, `window.__lz && window.__lz.setIndex !== ${expectedSetIndex}`, 20000);
 }
 
 await cdp('Page.enable');
 await cdp('Runtime.enable');
+await cdp('Network.enable');
+// 静态服务器无缓存协商头，Chrome 会按 Last-Modified 启发式缓存旧模块——必须禁缓存
+await cdp('Network.setCacheDisabled', { cacheDisabled: true });
 await cdp('Emulation.setDeviceMetricsOverride', { width: 540, height: 960, deviceScaleFactor: 1, mobile: false });
 await cdp('Page.navigate', { url: 'http://localhost:4173/' });
 await wait(1200);
@@ -61,25 +90,19 @@ await assertScreen('home');
 await shot('final-home');
 await click('[data-mode="motion"]');
 await click('#start');
-await wait(2300);
 await assertScreen('preflight');
 await click('#preflight-guided');
-await wait(1000);
 await assertScreen('playing');
 await click('#pause');
 await click('#pause-home');
 
 await click('#start');
-await wait(4400);
-await assertScreen('playing');
+await waitFor('训练进入第一组', 'window.__lz && window.__lz.phaseType === "set"');
 await shot('final-training');
-await click('#confirm');
-await wait(8700);
-await click('#confirm');
-await wait(8700);
-await click('#confirm');
-await wait(4800);
-await assertScreen('report');
+await completeGuidedSet(0);
+await completeGuidedSet(2);
+await completeGuidedSet(4);
+await assertScreen('report', 8000);
 await shot('final-report');
 
 await click('#report-home');
@@ -90,18 +113,21 @@ if (!caption.includes('完成本组')) throw new Error('坐姿模式没有回退
 await click('[data-body="standing"]');
 await click('[data-mode="finger"]');
 await click('#start');
-await wait(4300);
+await waitFor('手指模式进入第一组', 'window.__lz && window.__lz.phaseType === "set"');
+// CDP 原生输入管道：合成的 new KeyboardEvent 不走浏览器分发逻辑，不触发监听
 for (let i = 0; i < 5; i++) {
-  await evaluate('window.dispatchEvent(new KeyboardEvent("keydown",{key:"s",bubbles:true}))');
-  await wait(100);
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 's', code: 'KeyS', windowsVirtualKeyCode: 83 });
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 's', code: 'KeyS', windowsVirtualKeyCode: 83 });
+  await wait(120);
 }
-await wait(1000);
+// 5 次输入 = 深蹲目标完成，应记录一组并进入下一阶段；用完成数而非当前计数断言
+const fingerState = await evaluate('window.__lz ? {done: window.__lz.setResults, reps: window.__lz.reps, phase: window.__lz.phaseType} : null');
+if (!fingerState || fingerState.done < 1) throw new Error(`手指输入未计入: ${JSON.stringify(fingerState)}`);
 await click('#pause');
 await assertScreen('paused');
 await click('#resume');
 await assertScreen('countdown');
-await wait(3300);
-await assertScreen('playing');
+await assertScreen('playing', 4200);
 await evaluate('document.querySelector("#stop").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerId:1}))');
 await wait(720);
 await evaluate('document.querySelector("#stop").dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerId:1}))');

@@ -45,7 +45,7 @@ export class LessonSession {
     return this.repCounts.measured + this.repCounts.guided + this.repCounts.finger;
   }
 
-  start() {
+  start(now = 0) {
     this.phaseIndex = 0;
     this.phaseElapsed = 0;
     this.elapsed = 0;
@@ -58,15 +58,37 @@ export class LessonSession {
     this.earlyExit = false;
     this.assisted = false;
     this.currentAssisted = false;
+    // 墙钟驱动：时间轴跟随真实时间而非帧数。
+    // 后台节流/无头渲染/低帧率设备上，训练节奏都不会失真；
+    // 暂停时墙钟冻结（pause 记录时刻，resume 平移锚点）。
+    this.wallAnchor = now;
+    this.wallPhaseAnchor = now;
     this.enterPhase();
   }
 
-  update(dt) {
-    if (this.paused || this.finished || !Number.isFinite(dt) || dt <= 0) return;
-    const phase = this.phase;
-    if (!phase) return;
+  // 由调用方以墙钟驱动（performance.now()）
+  tick(now) {
+    if (this.paused || this.finished || !Number.isFinite(now)) return;
+    const dt = now - this.wallAnchor;
+    this.wallAnchor = now;
+    if (dt <= 0) return;
     this.phaseElapsed += dt;
     this.elapsed += dt;
+    this.applyTime();
+  }
+
+  // 兼容旧接口：测试与回退路径仍可注入 dt
+  update(dt) {
+    if (this.paused || this.finished || !Number.isFinite(dt) || dt <= 0) return;
+    this.phaseElapsed += dt;
+    this.elapsed += dt;
+    this.applyTime();
+  }
+
+  applyTime() {
+    if (this.finished) return;
+    const phase = this.phase;
+    if (!phase) return;
 
     if (phase.type === 'set') {
       const set = this.currentSet;
@@ -165,8 +187,21 @@ export class LessonSession {
     if (this.phase?.type === 'report') this.finish();
   }
 
-  pause() { this.paused = true; }
-  resume() { this.paused = false; }
+  pause(now) {
+    this.paused = true;
+    if (Number.isFinite(now)) this.pausedAt = now;
+  }
+
+  // 恢复时平移墙钟锚点：暂停期间不累计任何时间（design：冻结语义）
+  resume(now) {
+    this.paused = false;
+    if (Number.isFinite(now) && Number.isFinite(this.pausedAt)) {
+      this.wallAnchor += now - this.pausedAt;
+      this.pausedAt = undefined;
+    } else if (Number.isFinite(now)) {
+      this.wallAnchor = now;
+    }
+  }
 
   stop() {
     if (this.finished) return;
