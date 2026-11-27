@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LessonSession } from '../src/lesson/session.js';
+import { LESSON_1_1 } from '../src/lesson/lessonData.js';
+
+const GUIDED_STEPS = [
+  3000, 1000, 12000, 1500, 6000,
+  1000, 12000, 1500, 6000,
+  1000, 6000, 1500, 3000,
+];
+
+function completeCurrentSet(session) {
+  const target = session.phase.target;
+  for (let i = 0; i < target; i++) {
+    session.completeRep();
+  }
+  const last = session.setResults[session.setResults.length - 1];
+  assert.equal(last.completed, true);
+  assert.equal(last.reps, target);
+}
+
+function advanceToNextSet(session) {
+  let guard = 0;
+  while (!session.finished && session.phase.type !== 'set' && guard < 20) {
+    session.update(session.phase.ms + 1);
+    guard += 1;
+  }
+}
+
+test('引导模式：按时间走完三组，共 35 次', () => {
+  const session = new LessonSession(LESSON_1_1, 'guided');
+  session.start();
+
+  for (const step of GUIDED_STEPS) {
+    session.update(step);
+  }
+
+  assert.equal(session.finished, true);
+  const report = session.getReport();
+  assert.equal(report.completedSets, 3);
+  assert.equal(report.totalReps, 35);
+  assert.equal(report.mode, 'guided');
+  assert.equal(report.earlyExit, false);
+  assert.equal(report.sets.length, 3);
+});
+
+test('手指模式：完成三次动作，进入报告', () => {
+  const session = new LessonSession(LESSON_1_1, 'finger');
+  session.start();
+  session.update(3000);
+  session.update(1000);
+  assert.equal(session.phase.type, 'set');
+
+  completeCurrentSet(session);
+  advanceToNextSet(session);
+  completeCurrentSet(session);
+  advanceToNextSet(session);
+  completeCurrentSet(session);
+
+  session.update(1500);
+  session.update(3000);
+
+  assert.equal(session.finished, true);
+  const report = session.getReport();
+  assert.equal(report.completedSets, 3);
+  assert.equal(report.totalReps, 35);
+  assert.equal(report.mode, 'finger');
+});
+
+test('暂停不推进时间轴', () => {
+  const session = new LessonSession(LESSON_1_1, 'guided');
+  session.start();
+  session.update(1000);
+  const before = session.phaseElapsed;
+
+  session.pause();
+  session.update(5000);
+  assert.equal(session.phaseElapsed, before);
+
+  session.resume();
+  session.update(1000);
+  assert.ok(session.phaseElapsed > before);
+});
+
+test('提前停止：记录当前组，报告标记早退', () => {
+  const session = new LessonSession(LESSON_1_1, 'finger');
+  session.start();
+  session.update(3000);
+  session.update(1000);
+  session.completeRep();
+  session.completeRep();
+  session.stop();
+
+  const report = session.getReport();
+  assert.equal(report.earlyExit, true);
+  assert.equal(report.completedSets, 0);
+  assert.equal(report.sets[0].reps, 2);
+  assert.equal(report.sets[0].completed, false);
+});
+
+test('手指模式超时：记录实际次数，不冒充完成', () => {
+  const session = new LessonSession(LESSON_1_1, 'finger');
+  session.start();
+  session.update(3000);
+  session.update(1000);
+  session.completeRep();
+  session.completeRep();
+  session.update(session.phase.ms + 1);
+
+  const result = session.setResults[0];
+  assert.equal(result.reps, 2);
+  assert.equal(result.completed, false);
+  assert.equal(session.completedSets, 0);
+});
