@@ -248,7 +248,13 @@ function beginSession() {
       saveReport(report);
       state.memoryLine = currentMemoryLine();
       state.motion?.stop();
-      state.audio?.stop();
+      // 正常完成时让转变解决和弦（2.3s）播完再停，不要腰斩"留一拍空白后的解决"
+      if (report.earlyExit) {
+        state.audio?.stop();
+      } else {
+        const audio = state.audio;
+        window.setTimeout(() => { if (state.audio === audio) audio?.stop(); }, 2900);
+      }
       setScreen('report');
       showStatus(report.earlyExit ? '今天到这里，也很好。' : '今天，一起动了。');
     },
@@ -266,6 +272,7 @@ function handleMotionRep(event) {
   } else {
     state.lowConfidence = 0;
   }
+  if (state.motion) state.motion.lastRepFlash = 1;
   state.session.completeRep(undefined, 'measured');
 }
 
@@ -402,6 +409,15 @@ window.addEventListener('keydown', (event) => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (state.screen === 'playing') { state.hiddenPaused = true; pauseSession(); }
+    if (state.screen === 'countdown') {
+      // 倒数期间切后台：倒数作废，退回暂停态，回来后重新 3-2-1
+      state.hiddenPaused = true;
+      state.session?.pause();
+      state.audio?.pause();
+      state.motion?.pause();
+      setScreen('paused');
+      showStatus('已自动暂停。准备好再继续。', 0);
+    }
     if (state.screen === 'preflight') backHome();
   } else if (state.hiddenPaused) {
     state.hiddenPaused = false;
@@ -419,6 +435,10 @@ function resize() {
 window.addEventListener('resize', resize);
 
 let last = performance.now();
+// 真实动作信号波形环形缓冲（design：信号→计数→怪物反应的可视化证据链）
+const signalRing = [];
+const SIGNAL_CAP = 96;
+
 function frame(now) {
   const dt = Math.min(100, Math.max(0, now - last));
   last = now;
@@ -445,8 +465,18 @@ function frame(now) {
       }
     }
   }
+  // 每帧采样一次真实信号（约 60Hz 上限，环形写入）
+  if (state.motion?.pipeline && state.screen === 'playing') {
+    signalRing.push({ s: state.motion.pipeline.signal, hit: state.motion.lastRepFlash || 0 });
+    if (signalRing.length > SIGNAL_CAP) signalRing.shift();
+    if (state.motion.lastRepFlash) state.motion.lastRepFlash = 0;
+  } else if (state.screen !== 'playing' && signalRing.length) {
+    signalRing.length = 0;
+  }
   drawLesson(ctx, {
     ...state,
+    signalRing: state.mode === 'motion' ? signalRing : null,
+    motionThreshold: state.motion?.pipeline?.threshold || 0,
     stopHoldProgress: state.stopHoldStart ? Math.min(1, (now - state.stopHoldStart) / 600) : 0,
   }, now);
   requestAnimationFrame(frame);

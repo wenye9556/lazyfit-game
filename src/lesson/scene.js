@@ -1,6 +1,6 @@
 import { CANVAS_W, CANVAS_H } from '../config/constants.js';
-import { drawSpriteCached, COACH_IDLE } from '../render/pixel.js';
-import { CUSTOMER, CUSTOMER_COLORS, LAZY, LAZY_COLORS, COACH_COLORS } from './sprites.js';
+import { drawSpriteCached } from '../render/pixel.js';
+import { CUSTOMER_SETS, CUSTOMER_COLORS, LAZY_SETS, LAZY_COLORS, COACH32, COACH_COLORS } from './sprites.js';
 import { MODE_LABELS } from './lessonData.js';
 
 const FONT = '"PingFang SC","Microsoft YaHei",system-ui,sans-serif';
@@ -57,56 +57,133 @@ function background(ctx,now,reduced=false) {
   }
 }
 
-function lazyPalette(stage) {
-  return stage>=3 ? {...LAZY_COLORS,6:'#A77CBE',1:'#392847'} : LAZY_COLORS;
+// 角色姿态选择：返回 [帧矩阵, 帧键后缀]
+function customerPose(kind, progress, phaseType) {
+  if (phaseType === 'set') {
+    if (kind === 'squat') {
+      return progress > 0.12 && progress < 0.78
+        ? [CUSTOMER_SETS.squatDown, 'squat']
+        : [CUSTOMER_SETS.idle, 'idle'];
+    }
+    const step = Math.floor(progress * 2) % 2;
+    return step === 0 ? [CUSTOMER_SETS.marchL, 'marchL'] : [CUSTOMER_SETS.marchR, 'marchR'];
+  }
+  return [CUSTOMER_SETS.idle, 'idle'];
 }
 
-function characters(ctx,state,now,report=false) {
-  const session=state.session;
-  const phase=session?.phase;
-  const set=session?.currentSet;
-  const stage=state.lesson?.lazyStage || 1;
-  const reduced=state.reducedMotion;
-  let customerY=176;
-  let customerX=100;
-  let lazyY=184;
-  let lazyX=214;
-  let coachX=382;
-  let coachY=184;
-  if(report) { customerY=160; customerX=148; lazyY=172; lazyX=222; coachY=170; coachX=284; }
+function lazyPose(lazySet, kind, progress, phaseType, lazyStage) {
+  if (lazyStage < 2 || phaseType !== 'set') return [lazySet.idle, 'idle'];
+  if (kind === 'march' || kind === 'seated') {
+    const step = Math.floor(progress * 2) % 2;
+    return step === 0 ? [lazySet.marchL, 'marchL'] : [lazySet.marchR, 'marchR'];
+  }
+  return [lazySet.idle, 'idle'];
+}
 
-  if(phase?.type==='set' && set && !reduced) {
-    const p=(session.phaseElapsed%set.repMs)/set.repMs;
-    if(set.kind==='squat') customerY+=Math.sin(Math.PI*p)*30;
-    else customerY-=Math.abs(Math.sin(Math.PI*p*2))*7;
-    if(stage>=2) lazyY+=set.kind==='squat' ? Math.sin(Math.PI*Math.max(0,p-.12))*18 : -Math.abs(Math.sin(Math.PI*p*2))*5;
-    if(phase.setIndex===4 || state.lesson.customerLeadAll) coachX=408;
-  }
-  if(phase?.type==='rest' && !reduced) {
-    const breath=Math.sin(Math.min(1,session.phaseElapsed/6000)*Math.PI*2)*3;
-    customerY+=breath; lazyY+=breath*.7;
-  }
-  if(phase?.type==='transform') {
-    const p=Math.min(1,session.phaseElapsed/3000);
-    lazyX-=Math.min(1,p*1.4)*34;
-    lazyY+=Math.sin(Math.min(1,p*1.5)*Math.PI)*10;
+function characters(ctx, state, now, report = false) {
+  const session = state.session;
+  const phase = session?.phase;
+  const set = session?.currentSet;
+  const stage = state.lesson?.lazyStage || 1;
+  const lazySet = LAZY_SETS[Math.min(3, stage)] || LAZY_SETS[1];
+  const reduced = state.reducedMotion;
+
+  // ---- 布局：阿辰中左、懒惰怪在旁、教练右侧 ----
+  const cs = report ? 4.5 : 4.8;   // 阿辰比例（32px 矩阵 → 约 150px）
+  const ls = report ? 2.1 : 2.3;   // 懒惰怪比例（40px 矩阵）
+  const ks = report ? 3.2 : 3.6;   // 教练比例
+
+  let customerX = report ? 130 : 96;
+  let customerY = report ? 132 : 138;
+  let lazyX = report ? 250 : 268;
+  let lazyY = report ? 158 : 168;
+  let coachX = report ? 330 : 396;
+  let coachY = report ? 148 : 178;
+
+  let cPoseKey = 'idle';
+  let cPose = CUSTOMER_SETS.idle;
+  let lPoseKey = 'idle';
+  let lPose = lazySet.idle;
+
+  const phaseType = phase?.type;
+  let progress = 0;
+
+  if (phaseType === 'set' && set) {
+    progress = (session.phaseElapsed % set.repMs) / set.repMs;
+    if (!reduced) {
+      [cPose, cPoseKey] = customerPose(set.kind, progress, phaseType);
+      // 懒惰怪慢半拍跟练（design §6.2）：用延迟的进度
+      const lazyP = (((session.phaseElapsed - 240) % set.repMs) + set.repMs) % set.repMs / set.repMs;
+      [lPose, lPoseKey] = lazyPose(lazySet, set.kind, lazyP, phaseType, stage);
+    }
+    // 最后一组 / 毕业课：教练退到画面右侧（design §7.4）
+    if ((set.customerLead && session.totalCurrentReps >= Math.max(0, (phase.target || 0) - 4)) || state.lesson.customerLeadAll) {
+      coachX += 30;
+    }
   }
 
-  ctx.fillStyle='rgba(0,0,0,.28)';
-  for(const [x,y,rx] of [[customerX+64,customerY+132,58],[lazyX+40,lazyY+96,40],[coachX+48,coachY+100,42]]) {
-    ctx.beginPath();ctx.ellipse(x,y,rx,9,0,0,Math.PI*2);ctx.fill();
+  if (phaseType === 'rest' && !reduced) {
+    const breath = Math.sin(Math.min(1, session.phaseElapsed / 6000) * Math.PI * 2) * 2.5;
+    customerY += breath;
+    lazyY += breath * 0.7;
   }
-  drawSpriteCached(ctx,CUSTOMER,customerX,customerY,report?6:8,CUSTOMER_COLORS,'customer');
-  drawSpriteCached(ctx,COACH_IDLE,coachX,coachY,report?5:6,COACH_COLORS,'coach');
-  const lazyScale=report?5:(stage===1?7:stage===2?6:5);
-  drawSpriteCached(ctx,LAZY,lazyX,lazyY,lazyScale,lazyPalette(stage),`lazy-${stage}`);
 
-  // 未拆封毛巾 → 搭肩，角色阶段不靠文字单独表达。
-  if(stage===1) { ctx.fillStyle=C.text; ctx.fillRect(customerX+105,customerY+84,8,34); }
-  else { ctx.fillStyle=C.text; ctx.fillRect(customerX+12,customerY+55,12,54); }
-  if(stage===2) { ctx.fillStyle=C.yellow; ctx.fillRect(lazyX+lazyScale*13,lazyY+lazyScale*11,lazyScale*4,6); }
-  if(stage===3 || phase?.type==='transform' && session.phaseElapsed>1600 || report) {
-    ctx.fillStyle=C.yellow; ctx.fillRect(lazyX+lazyScale*3,lazyY+lazyScale*3,lazyScale*11,Math.max(5,lazyScale));
+  // 待机呼吸：轻微的上下浮动，让角色"活着"
+  if (!reduced && !report && phaseType !== 'set' && phaseType !== 'transform') {
+    const idle = Math.sin(now / 620) * 1.6;
+    customerY += idle;
+    lazyY += Math.sin(now / 780 + 1.2) * 1.3;
+    coachY += Math.sin(now / 700 + 0.5) * 1.2;
+  }
+
+  // 转变演出：懒惰怪走向阿辰，俯身又起身
+  let bandVisible = stage === 3 || report;
+  if (phaseType === 'transform') {
+    const p = Math.min(1, session.phaseElapsed / 3000);
+    lazyX -= Math.min(1, p * 1.35) * 62;
+    lazyY += Math.sin(Math.min(1, p * 1.5) * Math.PI) * 8;
+    // 头带在演出 55% 时戴上（俯身捡起的时刻）
+    if (session.phaseElapsed > 1650) bandVisible = true;
+    else bandVisible = false;
+    [lPose, lPoseKey] = [lazySet.idle, 'idle'];
+  }
+  if (phaseType !== 'transform' && !report) bandVisible = stage === 3;
+
+  // 阴影
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  const shadows = [
+    [customerX + 16 * cs, customerY + 31 * cs, 15 * cs],
+    [lazyX + 20 * ls, lazyY + 30.5 * ls, 16 * ls],
+    [coachX + 16 * ks, coachY + 24.5 * ks, 13 * ks],
+  ];
+  for (const [sx, sy, rx] of shadows) {
+    ctx.beginPath(); ctx.ellipse(sx, sy, rx, rx * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 绘制顺序：教练后景 → 懒惰怪 → 阿辰前景
+  drawSpriteCached(ctx, COACH32, coachX, coachY, ks, COACH_COLORS, 'coach32');
+  drawSpriteCached(ctx, lPose, lazyX, lazyY, ls, lazySet.colors, `lazy-s${stage}-${lPoseKey}`);
+  drawSpriteCached(ctx, cPose, customerX, customerY, cs, CUSTOMER_COLORS, `customer-${cPoseKey}`);
+
+  // 未拆封的毛巾（1-1 搭在阿辰肩上，之后搭在手臂上）
+  ctx.fillStyle = '#FFF4DE';
+  if (stage === 1 && !report) {
+    ctx.fillRect(customerX + 21 * cs, customerY + 16 * cs, 2.2 * cs, 7 * cs);
+  } else if (!report) {
+    ctx.fillRect(customerX + 7.5 * cs, customerY + 17 * cs, 2.4 * cs, 9 * cs);
+  }
+
+  // 头带：阶段2 捧在手里；转变演出后段/阶段3/报告照 戴在头上
+  if (stage === 2 && !report && phaseType !== 'transform') {
+    ctx.fillStyle = C.yellow;
+    ctx.fillRect(lazyX + 26 * ls, lazyY + 21 * ls, 5.5 * ls, 1.6 * ls);
+  }
+  if ((bandVisible || report) && stage < 3) {
+    // 阶段1/2 的头带是叠加绘制（阶段3 已画进像素矩阵）
+    ctx.fillStyle = C.yellow;
+    ctx.fillRect(lazyX + 12 * ls, lazyY + 10.5 * ls, 17 * ls, 2.2 * ls);
+    // 头带结
+    ctx.fillRect(lazyX + 28 * ls, lazyY + 9.6 * ls, 2.4 * ls, 3.6 * ls);
   }
 }
 
@@ -192,12 +269,71 @@ function breathing(ctx,state) {
   text(ctx,inhale?'吸气':'呼气',270,490,48,C.text,'bold');text(ctx,'不用按屏幕',270,618,19,C.dim);
 }
 
+// 真实动作信号波形 HUD：把"我们真的在读传感器"变成可视化证据
+// 设计意图（评审记忆点支撑）：信号翻动 → 计数+1 → 怪物跟练，三联因果无需解说
+function waveHud(ctx, state) {
+  const ring = state.signalRing;
+  if (!ring || ring.length < 2 || state.screen !== 'playing') return;
+  const x = 40, w = 460, y = 764, h = 56;
+  const mid = y + h / 2;
+
+  ctx.fillStyle = 'rgba(21,23,38,.72)';
+  roundRect(ctx, x - 8, y - 8, w + 16, h + 16, 10);
+  ctx.fill();
+
+  // 幅度自适应：取近期最大绝对值，下限 2
+  let maxAbs = 2;
+  for (const pt of ring) maxAbs = Math.max(maxAbs, Math.abs(pt.s));
+  maxAbs = Math.min(maxAbs, 12);
+
+  // 零线 + 阈值线
+  ctx.strokeStyle = 'rgba(255,255,255,.10)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x + w, mid); ctx.stroke();
+  if (state.motionThreshold) {
+    const scale = (h * 0.44) / maxAbs;
+    ctx.strokeStyle = 'rgba(255,209,102,.38)';
+    ctx.setLineDash([5, 5]);
+    for (const sign of [-1, 1]) {
+      const ty = mid - sign * state.motionThreshold * scale;
+      if (ty > y && ty < y + h) {
+        ctx.beginPath(); ctx.moveTo(x, ty); ctx.lineTo(x + w, ty); ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+  }
+
+  // 信号波形
+  const scale = (h * 0.44) / maxAbs;
+  ctx.strokeStyle = '#63D6A4';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < ring.length; i++) {
+    const px = x + (i / (ring.length - 1)) * w;
+    const py = mid - ring[i].s * scale;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // 有效动作的闪光标记
+  for (let i = 0; i < ring.length; i++) {
+    if (!ring[i].hit) continue;
+    const px = x + (i / (ring.length - 1)) * w;
+    ctx.fillStyle = 'rgba(255,209,102,.85)';
+    ctx.fillRect(px - 1.5, y + 2, 3, h - 4);
+  }
+
+  text(ctx, '身体信号', x + 4, y + h + 16, 11, C.dim, 'normal', 'left');
+}
+
 function bottom(ctx,state) {
   const phase=state.session?.phase;
   let title=phase?.type==='rest'?'站好，慢慢呼吸':phase?.type==='transform'?'转变':'娱乐向运动体验 · 量力而行';
   const compact = state.mode === 'guided' && phase?.type === 'set';
-  text(ctx,title,270,compact?770:808,18,C.dim);
-  text(ctx,'如有疼痛、头晕或气短，请立即停止',270,compact?798:840,15,C.dim);
+  const hasWave = state.signalRing && state.signalRing.length > 1 && state.mode === 'motion';
+  text(ctx,title,270,compact?770:(hasWave?836:808),18,C.dim);
+  text(ctx,'如有疼痛、头晕或气短，请立即停止',270,compact?798:(hasWave?866:840),15,C.dim);
 }
 
 function report(ctx,state,now,forShare=false) {
@@ -240,7 +376,7 @@ export function drawLesson(ctx,state,now=performance.now()) {
   ctx.clearRect(0,0,CANVAS_W,CANVAS_H);background(ctx,now,state.reducedMotion);
   if(state.screen==='home'){home(ctx,state,now);return;}
   if(state.screen==='report'&&state.report){report(ctx,state,now);return;}
-  topBar(ctx,state);characters(ctx,state,now);center(ctx,state);bottom(ctx,state);
+  topBar(ctx,state);characters(ctx,state,now);center(ctx,state);waveHud(ctx,state);bottom(ctx,state);
   if(state.stopHoldProgress>0){
     ctx.fillStyle='rgba(255,255,255,.14)';roundRect(ctx,120,884,300,8,4);ctx.fill();
     ctx.fillStyle=C.yellow;roundRect(ctx,120,884,300*state.stopHoldProgress,8,4);ctx.fill();
