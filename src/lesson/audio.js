@@ -208,7 +208,9 @@ export class LessonAudio {
     this.chord(now + 0.05, [293.66, 369.99, 440.0], 2.6, 0.035, 'triangle');
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setTargetAtTime(0.0001, now + 2.2, 0.25);
-    window.setTimeout(() => this.stop(), 3000);
+    // 不用 wall-clock setTimeout 自动 stop：
+    // 暂停期间定时器照走会提前关闭 AudioContext，恢复后无声。
+    // 由调用方在转变演出结束后显式调用 stop()。
   }
 
   stop() {

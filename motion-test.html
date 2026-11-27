@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>动起来！懒惰怪 · 传感器测试 v2</title>
+  <title>动起来！懒惰怪 · 传感器测试 v3</title>
   <style>
     :root {
       --bg: #151726;
@@ -14,7 +14,6 @@
       --green: #63d6a4;
       --red: #e47a86;
       --line: #373c57;
-      --purple: #b58ad9;
     }
     * { box-sizing: border-box; }
     html, body {
@@ -150,6 +149,47 @@
       margin-top: 8px;
     }
     .actions.three { grid-template-columns: repeat(3, 1fr); }
+    .inject {
+      margin-top: 14px;
+      background: var(--panel);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: var(--dim);
+    }
+    .inject b { color: var(--text); display: block; margin-bottom: 6px; }
+    .inject label { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; margin-top: 4px; }
+    .inject input[type="checkbox"] { accent-color: var(--yellow); width: 16px; height: 16px; }
+    .inject select {
+      font: inherit;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 2px 6px;
+    }
+    .verdict {
+      margin-top: 18px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .verdict h2 { margin: 0 0 8px; font-size: 16px; }
+    .verdict .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 0;
+      border-top: 1px solid var(--line);
+      font-size: 14px;
+    }
+    .verdict .row:first-of-type { border-top: none; }
+    .verdict .row .v { font-weight: 800; font-variant-numeric: tabular-nums; }
+    .verdict .pass { color: var(--green); }
+    .verdict .fail { color: var(--red); }
+    .verdict .pending { color: var(--dim); }
+    .verdict .note { font-size: 12px; color: var(--dim); margin-top: 8px; line-height: 1.5; }
     .checklist {
       margin-top: 22px;
       border-top: 1px solid var(--line);
@@ -169,8 +209,8 @@
 </head>
 <body>
   <main>
-    <h1>传感器测试 v2</h1>
-    <p class="sub">动起来！懒惰怪 · 重力投影 + 带符号垂直分量 + 峰谷回中<br />先验证深蹲和原地踏步；不通过就走引导/手指分支。</p>
+    <h1>传感器测试 v3</h1>
+    <p class="sub">动起来！懒惰怪 · 共享检测管线（与游戏同源）· 重力冻结 · 分裂守卫<br />合成物理验证 11/11 已过；本页做真机验收。</p>
 
     <button id="enable">开启传感器</button>
     <div id="status" class="status">传感器未开启。需要 HTTPS，建议部署到 GitHub Pages 后用手机打开。</div>
@@ -185,7 +225,7 @@
     <div id="hint" class="hint">手机握在胸前，蹲下去再站起来，做 10 次。</div>
 
     <div id="count" class="count">0</div>
-    <div id="subcount" class="subcount">误计 0</div>
+    <div id="subcount" class="subcount">误计 0 · 拦截 0</div>
 
     <canvas id="graph" width="720" height="300"></canvas>
     <div class="legend"><span>+ 向上</span><span>0</span><span>向下 −</span></div>
@@ -199,9 +239,9 @@
       <div><span>采样率</span><strong id="rate">-- Hz</strong></div>
       <div><span>噪声 MAD</span><strong id="noise">--</strong></div>
       <div><span>个人基线</span><strong id="baseline">--</strong></div>
+      <div><span>重力冻结</span><strong id="frozen">否</strong></div>
       <div><span>平均周期</span><strong id="avgInterval">-- ms</strong></div>
       <div><span>平均置信度</span><strong id="confidence">--</strong></div>
-      <div><span>检测次数</span><strong id="detected">0</strong></div>
     </div>
 
     <div class="actions">
@@ -211,147 +251,114 @@
 
     <div class="actions three">
       <button id="record">开始录制</button>
-      <button id="copy">复制 JSON</button>
+      <button id="download">下载 JSON</button>
       <button id="replay">回放</button>
+    </div>
+
+    <div class="inject">
+      <b>回放扰动注入（鲁棒性测试）</b>
+      <label><input type="checkbox" id="injDownsample" /> 降采样到
+        <select id="injRate">
+          <option value="20">20Hz</option>
+          <option value="30" selected>30Hz</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="injJitter" /> 时间戳抖动 ±20ms</label>
+      <label><input type="checkbox" id="injDrop" /> 随机丢样本 15%</label>
+    </div>
+
+    <div class="verdict">
+      <h2>验收面板</h2>
+      <div class="row"><span>静止 30 秒 · 误计 0</span><span class="v pending" id="vStill">待测</span></div>
+      <div class="row"><span>深蹲 10 次 · 计数 9–10</span><span class="v pending" id="vSquat">待测</span></div>
+      <div class="row"><span>深蹲慢速 · 无双计</span><span class="v pending" id="vSlow">待测</span></div>
+      <div class="row"><span>踏步 20 步 · 计数 18–20</span><span class="v pending" id="vMarch">待测</span></div>
+      <div class="row"><span>打拳干扰 · 误计 0</span><span class="v pending" id="vPunch">待测</span></div>
+      <div class="row"><span>回放扰动 · 计数不变</span><span class="v pending" id="vRobust">待测</span></div>
+      <div class="note">每完成一项测试，点对应行手动标记通过/失败（再次点击切换）。面板状态会随 JSON 一起存档。</div>
     </div>
 
     <div class="checklist">
       <b>测试顺序</b><br />
-      1. 静止 30 秒 → 误计 0<br />
-      2. 深蹲 10 次 → 计数 9–10<br />
-      3. 原地踏步 20 步 → 计数 18–20<br />
-      4. 另一只手出拳 10 次 → 误计 0<br />
-      5. 记录采样率、噪声、平均周期；复制 JSON 存档<br />
+      1. 静止校准 3 秒（冻结重力）→ 动作校准 3 次<br />
+      2. 静止 30 秒 → 误计 0<br />
+      3. 深蹲 10 次（正常速度）→ 计数 9–10<br />
+      4. 深蹲 10 次（放慢，底部停顿）→ <b>严禁双计</b>，计数 ≤10<br />
+      5. 原地踏步 20 步 → 计数 18–20<br />
+      6. 另一只手出拳 10 次 → 误计 0<br />
+      7. 录制一组 → 回放，再开扰动回放 → 计数不变<br />
+      8. 下载 JSON 存档（文件名含时间戳）<br />
       <b>不通过：</b>先调阈值和握法；两轮仍不达标，改椅子起立或走引导/手指分支。
     </div>
 
     <p class="note">
       本页只做传感器验证，不是游戏本体。数据只在本地处理，不上传。
       手机握紧，建议使用挂绳；感觉不适立即停止。
+      检测管线与游戏同源（src/core/motionPipeline.js），本页通过的参数即游戏参数。
     </p>
   </main>
 
-  <script>
+  <script type="module">
+    import { createMotionPipeline, PIPELINE_MODES } from './src/core/motionPipeline.js';
+
     const $ = (id) => document.getElementById(id);
 
-    const MODES = {
-      squat: {
-        label: '深蹲',
-        hint: '手机握在胸前，蹲下去再站起来，做 10 次。',
-        minPeriod: 1600,
-        maxPeriod: 4000,
-        minGap: 900,
-        defaultThreshold: 0.8,
-      },
-      march: {
-        label: '原地踏步',
-        hint: '手机握在胸前，按拍子原地踏步，做 20 步。',
-        minPeriod: 350,
-        maxPeriod: 1500,
-        minGap: 280,
-        defaultThreshold: 0.7,
-      },
-      still: {
-        label: '静止测试',
-        hint: '把手机握在胸前，站着不动 30 秒，看有没有误计。',
-        minPeriod: 350,
-        maxPeriod: 4000,
-        minGap: 280,
-        defaultThreshold: 0.8,
-      },
-      punch: {
-        label: '打拳干扰',
-        hint: '一只手握手机放在胸前，另一只手出拳 10 次，看会不会误计。',
-        minPeriod: 1600,
-        maxPeriod: 4000,
-        minGap: 900,
-        defaultThreshold: 1.0,
-      },
+    const HINTS = {
+      squat: '手机握在胸前，蹲下去再站起来，做 10 次。再做一轮放慢的（底部停一拍），看会不会双计。',
+      march: '手机握在胸前，按拍子原地踏步，做 20 步。',
+      still: '把手机握在胸前，站着不动 30 秒，看有没有误计。',
+      punch: '一只手握手机放在胸前，另一只手出拳 10 次，看会不会误计。',
     };
+
+    // ---- 环形缓冲（design §10.6：禁止 shift） ----
+    function makeRing(capacity) {
+      const buf = new Array(capacity);
+      let head = 0;
+      let size = 0;
+      return {
+        push(item) {
+          buf[(head + size) % capacity] = item;
+          if (size < capacity) size += 1;
+          else head = (head + 1) % capacity;
+        },
+        clear() { head = 0; size = 0; },
+        get size() { return size; },
+        at(i) { return buf[(head + i) % capacity]; },
+        toArray() {
+          const out = [];
+          for (let i = 0; i < size; i++) out.push(buf[(head + i) % capacity]);
+          return out;
+        },
+      };
+    }
+
+    const pipeline = createMotionPipeline();
+    const history = makeRing(420);
 
     const app = {
       running: false,
-      mode: 'squat',
-      lastT: 0,
       sampleRate: 0,
       sampleCount: 0,
       rateStart: 0,
-      gravity: { x: 0, y: 0, z: 0 },
-      signal: 0,
-      threshold: 0.8,
-      noiseMad: 0,
-      baseline: 0,
-      calibPhase: 'idle',
+      calibPhase: 'idle', // idle | still | reps
       calibStart: 0,
       calibStill: [],
-      calibPeaks: [],
-      sawNeg: false,
-      sawPos: false,
-      negPeak: 0,
-      posPeak: 0,
-      repStart: 0,
-      lastActive: 0,
-      lastRep: 0,
+      calibReps: [],
       count: 0,
       falseCount: 0,
+      rejected: 0,
       reps: [],
-      history: [],
       recording: false,
       record: [],
-      replaying: false,
+      recordGaps: [],
+      hiddenAt: 0,
+      verdicts: {}, // key -> true/false
     };
 
     function setStatus(text, type = '') {
       const el = $('status');
       el.textContent = text;
       el.className = 'status' + (type ? ' ' + type : '');
-    }
-
-    function setMode(mode) {
-      app.mode = mode;
-      app.count = 0;
-      app.falseCount = 0;
-      app.reps = [];
-      app.history = [];
-      app.signal = 0;
-      app.gravity = { x: 0, y: 0, z: 0 };
-      resetRep();
-      app.lastRep = 0;
-      app.noiseMad = 0;
-      app.baseline = 0;
-      app.calibPhase = 'idle';
-      app.calibStill = [];
-      app.calibPeaks = [];
-      app.threshold = MODES[mode].defaultThreshold;
-      $('threshold').value = String(app.threshold);
-      $('thresholdLabel').textContent = app.threshold.toFixed(2);
-      $('hint').textContent = MODES[mode].hint;
-      $('count').textContent = '0';
-      $('subcount').textContent = '误计 0';
-      $('noise').textContent = '--';
-      $('baseline').textContent = '--';
-      $('avgInterval').textContent = '-- ms';
-      $('confidence').textContent = '--';
-      $('detected').textContent = '0';
-      document.querySelectorAll('.tabs button').forEach((button) => {
-        button.classList.toggle('active', button.dataset.mode === mode);
-      });
-      drawGraph();
-    }
-
-    function resetRep() {
-      app.sawNeg = false;
-      app.sawPos = false;
-      app.negPeak = 0;
-      app.posPeak = 0;
-      app.repStart = 0;
-      app.lastActive = 0;
-    }
-
-    function flashCount() {
-      const el = $('count');
-      el.classList.add('pop');
-      setTimeout(() => el.classList.remove('pop'), 90);
     }
 
     function median(values) {
@@ -361,136 +368,111 @@
       return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
     }
 
-    function computeConfidence(amplitude, duration, mode) {
-      const base = app.baseline || app.threshold * 2;
-      const ampScore = Math.max(0, Math.min(1, amplitude / Math.max(base * 0.7, 0.001)));
-      const periodScore = duration >= mode.minPeriod && duration <= mode.maxPeriod ? 1 : 0.3;
-      const noiseScore = app.noiseMad > 0
-        ? Math.max(0, Math.min(1, amplitude / Math.max(app.noiseMad * 6, 0.001)))
-        : 0.7;
-      return 0.5 * ampScore + 0.25 * periodScore + 0.25 * noiseScore;
+    // 可复现随机数
+    function makeRng(seed) {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 0xffffffff;
+      };
+    }
+
+    function setMode(mode) {
+      pipeline.setMode(mode);
+      pipeline.unfreezeGravity();
+      app.count = 0;
+      app.falseCount = 0;
+      app.rejected = 0;
+      app.reps = [];
+      app.calibPhase = 'idle';
+      app.calibStill = [];
+      app.calibReps = [];
+      history.clear();
+      $('threshold').value = String(pipeline.threshold);
+      $('thresholdLabel').textContent = pipeline.threshold.toFixed(2);
+      $('hint').textContent = HINTS[mode];
+      $('noise').textContent = '--';
+      $('baseline').textContent = '--';
+      $('frozen').textContent = '否';
+      $('avgInterval').textContent = '-- ms';
+      $('confidence').textContent = '--';
+      updateCount();
+      document.querySelectorAll('.tabs button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.mode === mode);
+      });
+      drawGraph();
+    }
+
+    function isFalseMode() {
+      return pipeline.modeKey === 'still' || pipeline.modeKey === 'punch';
+    }
+
+    function updateCount() {
+      const main = isFalseMode() ? app.falseCount : app.count;
+      $('count').textContent = String(main);
+      $('subcount').textContent = `误计 ${app.falseCount} · 拦截 ${app.rejected}`;
     }
 
     function updateMetrics() {
-      const mode = MODES[app.mode];
-      const isFalseMode = app.mode === 'still' || app.mode === 'punch';
-      const mainCount = isFalseMode ? app.falseCount : app.count;
-
-      $('count').textContent = String(mainCount);
-      $('subcount').textContent = '误计 ' + app.falseCount;
-      $('detected').textContent = String(app.reps.length);
-      $('noise').textContent = app.noiseMad ? app.noiseMad.toFixed(3) : '--';
-      $('baseline').textContent = app.baseline ? app.baseline.toFixed(2) : '--';
+      $('noise').textContent = pipeline.noiseMad ? pipeline.noiseMad.toFixed(3) : '--';
+      $('baseline').textContent = pipeline.baseline ? pipeline.baseline.toFixed(2) : '--';
+      $('frozen').textContent = pipeline.gravityFrozen ? '是' : '否';
 
       if (app.reps.length >= 2) {
         const intervals = [];
         for (let i = 1; i < app.reps.length; i++) {
           intervals.push(app.reps[i].t - app.reps[i - 1].t);
         }
-        const avg = intervals.reduce((sum, value) => sum + value, 0) / intervals.length;
+        const avg = intervals.reduce((sum, v) => sum + v, 0) / intervals.length;
         $('avgInterval').textContent = Math.round(avg) + ' ms';
       } else {
         $('avgInterval').textContent = '-- ms';
       }
 
       if (app.reps.length > 0) {
-        const avgConfidence = app.reps.reduce((sum, rep) => sum + rep.confidence, 0) / app.reps.length;
-        $('confidence').textContent = (avgConfidence * 100).toFixed(0) + '%';
+        const avg = app.reps.reduce((sum, rep) => sum + rep.confidence, 0) / app.reps.length;
+        $('confidence').textContent = (avg * 100).toFixed(0) + '%';
       } else {
         $('confidence').textContent = '--';
       }
     }
 
-    function detect(now) {
-      const mode = MODES[app.mode];
-      const threshold = Math.max(app.threshold, 0.15);
-      const quiet = threshold * 0.35;
+    function flashCount() {
+      const el = $('count');
+      el.classList.add('pop');
+      setTimeout(() => el.classList.remove('pop'), 90);
+    }
 
-      if (app.signal < -threshold) {
-        if (!app.sawNeg) {
-          app.sawNeg = true;
-          app.repStart = now;
+    function handleEvents(events) {
+      for (const ev of events) {
+        if (ev.type === 'rep') {
+          if (isFalseMode()) {
+            app.falseCount += 1;
+          } else if (app.calibPhase === 'reps') {
+            app.calibReps.push(ev.amplitude);
+            if (app.calibReps.length >= 3) finishRepCalibration();
+          } else {
+            app.count += 1;
+            app.reps.push(ev);
+            flashCount();
+          }
+        } else if (ev.type === 'reject') {
+          app.rejected += 1;
         }
-        app.negPeak = Math.min(app.negPeak, app.signal);
-        app.lastActive = now;
       }
-
-      if (app.signal > threshold) {
-        if (!app.sawPos) {
-          app.sawPos = true;
-          if (!app.repStart) app.repStart = now;
-        }
-        app.posPeak = Math.max(app.posPeak, app.signal);
-        app.lastActive = now;
-      }
-
-      if (app.repStart && now - app.repStart > mode.maxPeriod) {
-        resetRep();
-        return;
-      }
-
-      if (!app.sawNeg || !app.sawPos) return;
-      if (Math.abs(app.signal) >= quiet) return;
-      if (now - app.lastActive < 80) return;
-
-      const duration = now - app.repStart;
-      const amplitude = Math.min(Math.abs(app.negPeak), Math.abs(app.posPeak));
-      const valid = duration >= mode.minPeriod
-        && duration <= mode.maxPeriod
-        && amplitude >= threshold
-        && now - app.lastRep >= mode.minGap;
-
-      if (valid) {
-        app.lastRep = now;
-        const isFalseMode = app.mode === 'still' || app.mode === 'punch';
-
-        if (isFalseMode) {
-          app.falseCount += 1;
-        } else if (app.calibPhase === 'reps') {
-          // 校准动作不计入正式计数
-          app.calibPeaks.push(amplitude);
-          if (app.calibPeaks.length >= 3) finishRepCalibration();
-        } else {
-          app.count += 1;
-          app.reps.push({
-            t: now,
-            amplitude,
-            duration,
-            confidence: computeConfidence(amplitude, duration, mode),
-          });
-        }
-
-        updateMetrics();
-        flashCount();
-      }
-
-      resetRep();
+      updateCount();
+      updateMetrics();
     }
 
     function onMotion(event) {
       const withGravity = event.accelerationIncludingGravity;
-      const withoutGravity = event.acceleration;
-      if (!withGravity && !withoutGravity) return;
+      if (!withGravity) return;
+      if (withGravity.x == null && withGravity.y == null && withGravity.z == null) return;
 
       const now = performance.now();
-      const dt = app.lastT ? Math.min((now - app.lastT) / 1000, 0.2) : 1 / 60;
-      app.lastT = now;
-
-      let ax = 0;
-      let ay = 0;
-      let az = 0;
-      let hasGravity = false;
-
-      if (withGravity) {
-        ax = withGravity.x || 0;
-        ay = withGravity.y || 0;
-        az = withGravity.z || 0;
-        hasGravity = true;
-      } else {
-        ax = withoutGravity.x || 0;
-        ay = withoutGravity.y || 0;
-        az = withoutGravity.z || 0;
-      }
+      const ax = withGravity.x || 0;
+      const ay = withGravity.y || 0;
+      const az = withGravity.z || 0;
 
       app.sampleCount += 1;
       if (now - app.rateStart >= 1000) {
@@ -500,34 +482,10 @@
         $('rate').textContent = app.sampleRate + ' Hz';
       }
 
-      // 重力估计：低通，时间常数 1 秒
-      if (hasGravity) {
-        const alphaG = 1 - Math.exp(-dt / 1.0);
-        app.gravity.x += (ax - app.gravity.x) * alphaG;
-        app.gravity.y += (ay - app.gravity.y) * alphaG;
-        app.gravity.z += (az - app.gravity.z) * alphaG;
-
-        const gLen = Math.hypot(app.gravity.x, app.gravity.y, app.gravity.z) || 1;
-        const gx = app.gravity.x / gLen;
-        const gy = app.gravity.y / gLen;
-        const gz = app.gravity.z / gLen;
-
-        const lx = ax - app.gravity.x;
-        const ly = ay - app.gravity.y;
-        const lz = az - app.gravity.z;
-        const vertical = lx * gx + ly * gy + lz * gz;
-
-        const alphaS = 1 - Math.exp(-dt / 0.06);
-        app.signal += (vertical - app.signal) * alphaS;
-      } else {
-        // 没有含重力数据时，直接使用线性加速度的模长（仅作降级）
-        const magnitude = Math.hypot(ax, ay, az);
-        const alphaS = 1 - Math.exp(-dt / 0.06);
-        app.signal += (magnitude - app.signal) * alphaS;
-      }
+      const events = pipeline.feed(ax, ay, az, now);
 
       if (app.recording) {
-        app.record.push({ t: Math.round(now), ax, ay, az });
+        app.record.push([Math.round(now), ax, ay, az]);
         if (app.record.length >= 6000) {
           app.recording = false;
           $('record').textContent = '开始录制';
@@ -536,17 +494,13 @@
       }
 
       if (app.calibPhase === 'still') {
-        app.calibStill.push(app.signal);
-        if (now - app.calibStart >= 3000) {
-          finishStillCalibration();
-        }
-      } else if (!app.replaying) {
-        detect(now);
+        app.calibStill.push(pipeline.signal);
+        if (now - app.calibStart >= 3000) finishStillCalibration();
+      } else {
+        handleEvents(events);
       }
 
-      app.history.push({ t: now, s: app.signal });
-      if (app.history.length > 420) app.history.shift();
-
+      history.push({ t: now, s: pipeline.signal });
       drawGraph();
     }
 
@@ -560,17 +514,16 @@
       ctx.fillStyle = '#10131f';
       ctx.fillRect(0, 0, width, height);
 
-      const threshold = Math.max(app.threshold, 0.15);
+      const threshold = Math.max(pipeline.threshold, 0.15);
       let maxAbs = Math.max(3, threshold * 2.5);
-      for (const point of app.history) {
-        maxAbs = Math.max(maxAbs, Math.abs(point.s));
+      for (let i = 0; i < history.size; i++) {
+        maxAbs = Math.max(maxAbs, Math.abs(history.at(i).s));
       }
       maxAbs = Math.min(maxAbs, 15);
 
       const mid = height / 2;
       const scale = (height * 0.46) / maxAbs;
 
-      // 零线
       ctx.strokeStyle = 'rgba(255,255,255,0.16)';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -578,7 +531,6 @@
       ctx.lineTo(width, mid);
       ctx.stroke();
 
-      // 阈值线
       ctx.strokeStyle = 'rgba(255,209,102,0.55)';
       ctx.setLineDash([8, 8]);
       for (const sign of [-1, 1]) {
@@ -590,24 +542,22 @@
       }
       ctx.setLineDash([]);
 
-      // 信号
-      if (app.history.length > 1) {
+      if (history.size > 1) {
         ctx.strokeStyle = '#63d6a4';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        for (let i = 0; i < app.history.length; i++) {
-          const x = (i / (app.history.length - 1)) * width;
-          const y = mid - app.history[i].s * scale;
+        for (let i = 0; i < history.size; i++) {
+          const x = (i / (history.size - 1)) * width;
+          const y = mid - history.at(i).s * scale;
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
         ctx.stroke();
       }
 
-      // 检测标记
-      if (app.history.length > 1 && app.reps.length > 0) {
-        const t0 = app.history[0].t;
-        const t1 = app.history[app.history.length - 1].t;
+      if (history.size > 1 && app.reps.length > 0) {
+        const t0 = history.at(0).t;
+        const t1 = history.at(history.size - 1).t;
         const span = Math.max(t1 - t0, 1);
         ctx.strokeStyle = 'rgba(255,209,102,0.65)';
         ctx.lineWidth = 2;
@@ -636,6 +586,7 @@
       app.calibPhase = 'still';
       app.calibStart = performance.now();
       app.calibStill = [];
+      pipeline.unfreezeGravity();
       setStatus('静止校准：站好，手机握稳，别动 3 秒。');
     }
 
@@ -647,13 +598,18 @@
         return;
       }
       const center = median(samples);
-      const deviations = samples.map((value) => Math.abs(value - center));
-      app.noiseMad = median(deviations);
-      app.threshold = Math.max(3 * app.noiseMad, 0.5);
-      $('threshold').value = String(app.threshold);
-      $('thresholdLabel').textContent = app.threshold.toFixed(2);
-      $('noise').textContent = app.noiseMad.toFixed(3);
-      setStatus('静止校准完成：噪声 ' + app.noiseMad.toFixed(3) + '，阈值 ' + app.threshold.toFixed(2), 'good');
+      const deviations = samples.map((v) => Math.abs(v - center));
+      pipeline.noiseMad = median(deviations);
+      pipeline.threshold = Math.max(3 * pipeline.noiseMad, 0.5);
+      pipeline.freezeGravity();
+      $('threshold').value = String(pipeline.threshold);
+      $('thresholdLabel').textContent = pipeline.threshold.toFixed(2);
+      setStatus(
+        '静止校准完成：噪声 ' + pipeline.noiseMad.toFixed(3)
+        + '，阈值 ' + pipeline.threshold.toFixed(2) + '，重力已冻结。',
+        'good',
+      );
+      updateMetrics();
       drawGraph();
     }
 
@@ -662,26 +618,32 @@
         setStatus('先开启传感器。', 'warn');
         return;
       }
+      if (!pipeline.gravityFrozen) {
+        setStatus('先做静止校准冻结重力。', 'warn');
+        return;
+      }
       app.calibPhase = 'reps';
-      app.calibPeaks = [];
-      app.lastRep = 0;
-      resetRep();
+      app.calibReps = [];
+      pipeline.resetRepState();
       setStatus('动作校准：按当前动作做 3 次，慢一点，幅度正常。');
     }
 
     function finishRepCalibration() {
       app.calibPhase = 'idle';
-      if (app.calibPeaks.length < 3) {
+      if (app.calibReps.length < 3) {
         setStatus('有效动作不足 3 次，请重试或降低阈值。', 'warn');
         return;
       }
-      app.baseline = median(app.calibPeaks);
-      app.threshold = Math.max(3 * app.noiseMad, app.baseline * 0.35, 0.3);
-      $('threshold').value = String(app.threshold);
-      $('thresholdLabel').textContent = app.threshold.toFixed(2);
-      $('baseline').textContent = app.baseline.toFixed(2);
-      setStatus('动作校准完成：基线 ' + app.baseline.toFixed(2) + '，阈值 ' + app.threshold.toFixed(2), 'good');
-      drawGraph();
+      pipeline.baseline = median(app.calibReps);
+      pipeline.threshold = Math.max(3 * pipeline.noiseMad, pipeline.baseline * 0.35, 0.3);
+      $('threshold').value = String(pipeline.threshold);
+      $('thresholdLabel').textContent = pipeline.threshold.toFixed(2);
+      setStatus(
+        '动作校准完成：基线 ' + pipeline.baseline.toFixed(2)
+        + '，阈值 ' + pipeline.threshold.toFixed(2),
+        'good',
+      );
+      updateMetrics();
     }
 
     async function enableSensor() {
@@ -694,7 +656,7 @@
         if (typeof DeviceMotionEvent.requestPermission === 'function') {
           const permission = await DeviceMotionEvent.requestPermission();
           if (permission !== 'granted') {
-            setStatus('权限被拒绝。请到浏览器设置里允许“运动与方向访问”，然后刷新。', 'warn');
+            setStatus('权限被拒绝。请到浏览器设置里允许"运动与方向访问"，然后刷新。', 'warn');
             return;
           }
         }
@@ -702,7 +664,6 @@
         window.addEventListener('devicemotion', onMotion);
         app.running = true;
         app.rateStart = performance.now();
-        app.lastT = 0;
         $('enable').textContent = '传感器已开启';
         $('enable').disabled = true;
         setStatus('传感器已开启。先静止校准 3 秒，再做动作校准 3 次。', 'good');
@@ -719,40 +680,85 @@
       if (app.recording) {
         app.recording = false;
         $('record').textContent = '开始录制';
-        setStatus('已停止录制，共 ' + app.record.length + ' 个样本。');
+        setStatus('已停止录制，共 ' + app.record.length + ' 个样本。点"下载 JSON"存档。');
       } else {
         app.record = [];
+        app.recordGaps = [];
         app.recording = true;
         $('record').textContent = '停止录制';
-        setStatus('开始录制。做完这一组后点停止，再复制 JSON。');
+        setStatus('开始录制。做完这一组后点停止。');
       }
     }
 
-    async function copyRecord() {
-      if (app.record.length === 0) {
-        setStatus('还没有录制样本。先点“开始录制”。', 'warn');
-        return;
-      }
-      const payload = {
+    function buildPayload() {
+      return {
         meta: {
-          mode: app.mode,
+          format: 2,
+          mode: pipeline.modeKey,
           sampleRateHz: app.sampleRate,
-          noiseMad: app.noiseMad,
-          baseline: app.baseline,
-          threshold: app.threshold,
+          noiseMad: pipeline.noiseMad,
+          baseline: pipeline.baseline,
+          threshold: pipeline.threshold,
+          gravityFrozen: pipeline.gravityFrozen,
           count: app.count,
           falseCount: app.falseCount,
+          rejected: app.rejected,
+          verdicts: app.verdicts,
+          sampleLayout: '[t, ax, ay, az] 含重力三轴 m/s²',
+          gaps: app.recordGaps,
           userAgent: navigator.userAgent,
           recordedAt: new Date().toISOString(),
         },
         samples: app.record,
       };
-      try {
-        await navigator.clipboard.writeText(JSON.stringify(payload));
-        setStatus('JSON 已复制。粘贴给我即可。', 'good');
-      } catch (error) {
-        setStatus('复制失败，请截图或换浏览器。', 'warn');
+    }
+
+    function downloadRecord() {
+      if (app.record.length === 0) {
+        setStatus('还没有录制样本。先点"开始录制"。', 'warn');
+        return;
       }
+      const payload = buildPayload();
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      a.href = url;
+      a.download = `lazyfit-${pipeline.modeKey}-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setStatus('JSON 已下载。把它拷回电脑存档。', 'good');
+    }
+
+    // 扰动注入：降采样 / 时间戳抖动 / 随机丢样本
+    function perturb(samples) {
+      let out = samples.map((row) => row.slice());
+      const rng = makeRng(20261127);
+
+      if ($('injDrop').checked) {
+        out = out.filter(() => rng() > 0.15);
+      }
+
+      if ($('injDownsample').checked) {
+        const targetHz = Number($('injRate').value);
+        const estHz = app.sampleRate || 60;
+        const stride = Math.max(1, Math.round(estHz / targetHz));
+        out = out.filter((_, i) => i % stride === 0);
+      }
+
+      if ($('injJitter').checked) {
+        let lastT = out.length ? out[0][0] : 0;
+        out = out.map((row) => {
+          const jittered = row[0] + (rng() * 2 - 1) * 20;
+          const t = Math.max(jittered, lastT + 0.5); // 保持单调
+          lastT = t;
+          return [t, row[1], row[2], row[3]];
+        });
+      }
+
+      return out;
     }
 
     function replayRecord() {
@@ -761,59 +767,83 @@
         return;
       }
 
-      app.replaying = true;
+      const samples = perturb(app.record);
+      const injected = $('injDrop').checked || $('injDownsample').checked || $('injJitter').checked;
+
+      pipeline.reset();
+      pipeline.setMode(pipeline.modeKey);
       app.calibPhase = 'idle';
+      // 用录制时的标定参数回放，保证"回放 = 当时的检测"
+      const meta = buildPayload().meta;
+      pipeline.noiseMad = meta.noiseMad;
+      pipeline.baseline = meta.baseline;
+      pipeline.threshold = meta.threshold;
+
       app.count = 0;
       app.falseCount = 0;
+      app.rejected = 0;
       app.reps = [];
-      app.history = [];
-      app.signal = 0;
-      app.gravity = { x: 0, y: 0, z: 0 };
-      app.lastRep = 0;
-      resetRep();
+      history.clear();
 
-      let lastT = app.record[0].t;
-      for (const sample of app.record) {
-        const dt = Math.min(Math.max((sample.t - lastT) / 1000, 0.001), 0.2);
-        lastT = sample.t;
-
-        const alphaG = 1 - Math.exp(-dt / 1.0);
-        app.gravity.x += (sample.ax - app.gravity.x) * alphaG;
-        app.gravity.y += (sample.ay - app.gravity.y) * alphaG;
-        app.gravity.z += (sample.az - app.gravity.z) * alphaG;
-
-        const gLen = Math.hypot(app.gravity.x, app.gravity.y, app.gravity.z) || 1;
-        const gx = app.gravity.x / gLen;
-        const gy = app.gravity.y / gLen;
-        const gz = app.gravity.z / gLen;
-
-        const vertical = (sample.ax - app.gravity.x) * gx
-          + (sample.ay - app.gravity.y) * gy
-          + (sample.az - app.gravity.z) * gz;
-
-        const alphaS = 1 - Math.exp(-dt / 0.06);
-        app.signal += (vertical - app.signal) * alphaS;
-
-        detect(sample.t);
-
-        app.history.push({ t: sample.t, s: app.signal });
-        if (app.history.length > 420) app.history.shift();
+      for (const [t, ax, ay, az] of samples) {
+        const events = pipeline.feed(ax, ay, az, t);
+        handleEvents(events);
+        history.push({ t, s: pipeline.signal });
       }
 
-      app.replaying = false;
-      updateMetrics();
       drawGraph();
-      setStatus('回放完成：主计数 ' + app.count + '，误计 ' + app.falseCount + '。', 'good');
+      const label = isFalseMode() ? '误计' : '主计数';
+      const value = isFalseMode() ? app.falseCount : app.count;
+      setStatus(
+        `回放完成（${injected ? '含扰动 ' : ''}${samples.length} 样本）：${label} ${value}，拦截 ${app.rejected}。`,
+        'good',
+      );
     }
+
+    // 验收面板：点击行循环 待测 → 通过 → 失败
+    const VERDICT_LABEL = ['待测', '通过', '失败'];
+    const VERDICT_CLASS = ['pending', 'pass', 'fail'];
+    document.querySelectorAll('.verdict .row').forEach((row) => {
+      const valueEl = row.querySelector('.v');
+      const key = valueEl.id;
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', () => {
+        const current = app.verdicts[key];
+        const next = current === undefined ? true : current === true ? false : undefined;
+        if (next === undefined) {
+          delete app.verdicts[key];
+        } else {
+          app.verdicts[key] = next;
+        }
+        const idx = next === undefined ? 0 : next ? 1 : 2;
+        valueEl.textContent = VERDICT_LABEL[idx];
+        valueEl.className = 'v ' + VERDICT_CLASS[idx];
+      });
+    });
+
+    // 切后台防护：录制中插入断点标记；检测状态复位，防止后台前后样本拼成假动作
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        app.hiddenAt = performance.now();
+      } else if (app.hiddenAt) {
+        const gap = performance.now() - app.hiddenAt;
+        app.hiddenAt = 0;
+        pipeline.resetRepState();
+        if (app.recording) {
+          app.recordGaps.push({ atSample: app.record.length, gapMs: Math.round(gap) });
+        }
+        setStatus(`切后台 ${(gap / 1000).toFixed(1)} 秒，检测状态已复位（防假动作）。`);
+      }
+    });
 
     document.querySelectorAll('.tabs button').forEach((button) => {
       button.addEventListener('click', () => setMode(button.dataset.mode));
     });
 
     $('threshold').addEventListener('input', (event) => {
-      app.threshold = parseFloat(event.target.value);
-      $('thresholdLabel').textContent = app.threshold.toFixed(2);
-      resetRep();
+      pipeline.threshold = parseFloat(event.target.value);
+      $('thresholdLabel').textContent = pipeline.threshold.toFixed(2);
+      pipeline.resetRepState();
       drawGraph();
     });
 
@@ -821,7 +851,7 @@
     $('calibStill').addEventListener('click', startStillCalibration);
     $('calibRep').addEventListener('click', startRepCalibration);
     $('record').addEventListener('click', toggleRecord);
-    $('copy').addEventListener('click', copyRecord);
+    $('download').addEventListener('click', downloadRecord);
     $('replay').addEventListener('click', replayRecord);
 
     if (location.protocol !== 'https:' && location.hostname !== 'localhost') {

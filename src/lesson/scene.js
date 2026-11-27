@@ -64,7 +64,28 @@ export function drawLesson(ctx, state) {
   drawCenter(ctx, state);
   drawBottom(ctx, state);
 
+  if (state.stopHoldProgress > 0) drawStopHold(ctx, state.stopHoldProgress);
   if (state.phase === 'paused') drawPause(ctx);
+  if (state.phase === 'countdown') drawCountdown(ctx, state.countdownValue);
+}
+
+function drawCountdown(ctx, value) {
+  ctx.fillStyle = 'rgba(10,12,20,0.62)';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  drawText(ctx, String(value), 270, 430, 120, COLORS.yellow, 'bold');
+  drawText(ctx, '准备继续', 270, 520, 22, COLORS.dim);
+}
+
+function drawStopHold(ctx, progress) {
+  const w = 300;
+  const x = (CANVAS_W - w) / 2;
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  roundRect(ctx, x, 868, w, 10, 5);
+  ctx.fill();
+  ctx.fillStyle = COLORS.yellow;
+  roundRect(ctx, x, 868, w * progress, 10, 5);
+  ctx.fill();
+  drawText(ctx, '松手取消', 270, 850, 14, COLORS.dim);
 }
 
 function drawBackground(ctx) {
@@ -292,6 +313,11 @@ function drawTitle(ctx, state) {
   drawText(ctx, '阿辰：我毛巾还没拆……要不下次？', 270, 330, 18, COLORS.dim);
   drawText(ctx, '教练：不用准备好。先做五个。', 270, 362, 18, COLORS.text);
 
+  // 教练"记得你"：只引用真实记录（design §7.3）
+  if (state.memoryLine) {
+    drawText(ctx, `教练记得：${state.memoryLine}`, 270, 398, 16, COLORS.green);
+  }
+
   drawText(ctx, '引导：跟着音频做，做完点“完成本组”', 270, 450, 16, COLORS.dim);
   drawText(ctx, '手指：下滑深蹲，左右交替点击', 270, 482, 16, COLORS.dim);
   drawText(ctx, '真实：待传感器测试通过', 270, 514, 16, COLORS.dim);
@@ -362,7 +388,15 @@ function drawReport(ctx, state) {
       : '实测完成';
 
   drawText(ctx, `${squat} 次深蹲 · ${march} 步（${modeText}）`, 270, 460, 24, COLORS.text);
-  drawText(ctx, `完成 ${report.completedSets} / 3 组`, 270, 500, 18, COLORS.dim);
+
+  // 节奏摘要：样本不足明说，不评价（design §5.5）
+  let summaryLine = `完成 ${report.completedSets} / 3 组`;
+  if (report.rhythmCv != null) {
+    summaryLine += report.rhythmCv <= 0.2 ? ' · 这组节奏稳' : ' · 结尾有点急，没关系';
+  } else if (report.mode !== 'guided' && report.totalReps > 0) {
+    summaryLine += ' · 样本不足，不评价节奏';
+  }
+  drawText(ctx, summaryLine, 270, 500, 18, COLORS.dim);
 
   drawText(ctx, `${report.customer}：${report.customerLine}`, 270, 570, 22, COLORS.text);
   drawText(ctx, `教练：${report.coachLine}`, 270, 620, 18, COLORS.dim);

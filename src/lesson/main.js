@@ -4,6 +4,7 @@ import { LessonSession } from './session.js';
 import { LessonAudio } from './audio.js';
 import { drawLesson } from './scene.js';
 import { LessonInput } from './input.js';
+import { loadMemory, saveReport, memoryIntroLine } from './memory.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -24,6 +25,13 @@ const state = {
   audio: null,
   audioAvailable: true,
   muted: false,
+  // 3-2-1 恢复倒数：恢复时先倒数，再解冻（design §4.7）
+  countdownUntil: 0,
+  countdownValue: 0,
+  // 按住 0.6 秒提前结束（design §8.5：防止误触结束训练）
+  stopHoldStart: 0,
+  memoryLine: null,
+  hiddenPaused: false,
 };
 
 let starting = false;
@@ -57,14 +65,16 @@ window.addEventListener('resize', resize);
 function updateButtons() {
   const isPlaying = state.phase === 'playing';
   const isPaused = state.phase === 'paused';
+  const isCountdown = state.phase === 'countdown';
   const isReport = state.phase === 'report';
+  const busy = isPlaying || isPaused || isCountdown;
 
-  startBtn.textContent = isReport ? '再练一次' : (isPlaying || isPaused ? '重新开始' : '开始');
+  startBtn.textContent = isReport ? '再练一次' : (busy ? '重新开始' : '开始');
   pauseBtn.textContent = isPaused ? '继续' : '暂停';
   pauseBtn.disabled = !(isPlaying || isPaused);
 
-  stopBtn.textContent = isReport ? '回首页' : '停止';
-  stopBtn.disabled = state.phase === 'title';
+  stopBtn.textContent = isReport ? '回首页' : '停止（按住 0.6 秒）';
+  stopBtn.disabled = state.phase === 'title' || isCountdown;
 
   const canConfirm = isPlaying
     && state.mode === 'guided'
@@ -75,7 +85,7 @@ function updateButtons() {
   muteBtn.textContent = state.muted ? '开声' : '静音';
 
   modeButtons.forEach((button) => {
-    button.disabled = isPlaying || isPaused;
+    button.disabled = busy;
     button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
   });
 }
@@ -131,10 +141,12 @@ async function startLesson() {
       onFinish(report) {
         state.report = report;
         state.phase = 'report';
+        saveReport(report);
         if (report.earlyExit) {
           state.audio?.stop();
         } else {
           state.audio?.transform();
+          window.setTimeout(() => state.audio?.stop(), 2600);
         }
         updateButtons();
         setStatus('训练结束。今天，一起动了。');
@@ -151,39 +163,65 @@ async function startLesson() {
   }
 }
 
+function pauseSession() {
+  state.session?.pause();
+  state.audio?.pause();
+  state.phase = 'paused';
+}
+
+// 恢复 = 3-2-1 倒数后才解冻（design §4.7）
+// 倒数期间会话与音频保持冻结，防止玩家还没准备好就走表
+function beginResumeCountdown() {
+  state.phase = 'countdown';
+  state.countdownUntil = performance.now() + 3000;
+  state.countdownValue = 3;
+  setStatus('准备——3');
+  updateButtons();
+}
+
+function finishResumeCountdown() {
+  state.session?.resume();
+  state.audio?.resume();
+  state.phase = 'playing';
+  setStatus('继续。');
+  updateButtons();
+}
+
 function pauseToggle() {
   if (state.phase === 'playing') {
-    state.session?.pause();
-    state.audio?.pause();
-    state.phase = 'paused';
+    pauseSession();
     setStatus('已暂停。点继续。');
   } else if (state.phase === 'paused') {
-    state.session?.resume();
-    state.audio?.resume();
-    state.phase = 'playing';
-    setStatus('继续。');
+    beginResumeCountdown();
+    return;
   }
+  updateButtons();
+}
+
+function backToTitle() {
+  state.audio?.stop();
+  state.audio = null;
+  state.session = null;
+  state.report = null;
+  state.phase = 'title';
+  state.stopHoldStart = 0;
+  state.memoryLine = memoryIntroLine(loadMemory(), LESSON_1_1.id);
+  setStatus('回到首页。选择模式，点开始。');
+  updateButtons();
+}
+
+function finishLesson() {
+  // 提前结束 / 正常结束共用：报告已在 session.stop/onFinish 中生成
+  state.phase = 'report';
   updateButtons();
 }
 
 function stopLesson() {
   if (state.phase === 'report') {
-    state.audio?.stop();
-    state.audio = null;
-    state.session = null;
-    state.report = null;
-    state.phase = 'title';
-    setStatus('回到首页。选择模式，点开始。');
-    updateButtons();
+    backToTitle();
     return;
   }
-
-  if (state.phase === 'playing' || state.phase === 'paused') {
-    state.session?.stop();
-    state.audio?.stop();
-    state.phase = 'report';
-    updateButtons();
-  }
+  // 训练中的停止走"按住 0.6 秒"，见下方 press/hold 逻辑
 }
 
 function restart() {
@@ -237,9 +275,53 @@ startBtn.addEventListener('click', () => {
 });
 
 pauseBtn.addEventListener('click', pauseToggle);
-stopBtn.addEventListener('click', stopLesson);
 confirmBtn.addEventListener('click', confirmSet);
 muteBtn.addEventListener('click', muteToggle);
+
+// 按住 0.6 秒提前结束（design §8.5），报告页点击即回首页
+const STOP_HOLD_MS = 600;
+
+function stopPressStart(event) {
+  if (state.phase === 'report') return; // click 处理
+  if (state.phase !== 'playing' && state.phase !== 'paused') return;
+  event.preventDefault();
+  state.stopHoldStart = performance.now();
+}
+
+function stopPressEnd() {
+  if (!state.stopHoldStart) return;
+  const held = performance.now() - state.stopHoldStart;
+  state.stopHoldStart = 0;
+  if (held >= STOP_HOLD_MS && (state.phase === 'playing' || state.phase === 'paused')) {
+    state.session?.stop();
+    state.audio?.stop();
+    finishLesson();
+  }
+}
+
+stopBtn.addEventListener('click', () => {
+  if (state.phase === 'report') stopLesson();
+});
+stopBtn.addEventListener('pointerdown', stopPressStart);
+stopBtn.addEventListener('pointerup', stopPressEnd);
+stopBtn.addEventListener('pointercancel', () => { state.stopHoldStart = 0; });
+stopBtn.addEventListener('pointerleave', () => { state.stopHoldStart = 0; });
+
+// 切后台冻结：会话时钟、音频调度、检测窗口一起冻（design §4.7）
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (state.phase === 'playing') {
+      state.hiddenPaused = true;
+      pauseSession();
+      updateButtons();
+      setStatus('已自动暂停。回来后 3-2-1 继续。');
+    }
+  } else if (state.hiddenPaused) {
+    state.hiddenPaused = false;
+    // 恢复时清空运动输入状态，防止后台前后的样本拼成假动作
+    beginResumeCountdown();
+  }
+});
 
 window.addEventListener('keydown', (event) => {
   if (event.code === 'Space') {
@@ -275,6 +357,18 @@ function frame(now) {
   const dt = Math.min(now - last, 100);
   last = now;
 
+  if (state.phase === 'countdown') {
+    const remainMs = state.countdownUntil - now;
+    const nextValue = Math.max(1, Math.ceil(remainMs / 1000));
+    if (nextValue !== state.countdownValue && remainMs > 0) {
+      state.countdownValue = nextValue;
+      setStatus(`准备——${nextValue}`);
+    }
+    if (remainMs <= 0) {
+      finishResumeCountdown();
+    }
+  }
+
   if (state.phase === 'playing' && state.session) {
     state.session.update(dt);
   }
@@ -287,11 +381,17 @@ function frame(now) {
     lesson: LESSON_1_1,
     audioAvailable: state.audioAvailable,
     muted: state.muted,
+    countdownValue: state.phase === 'countdown' ? state.countdownValue : 0,
+    stopHoldProgress: state.stopHoldStart
+      ? Math.min(1, (now - state.stopHoldStart) / 600)
+      : 0,
+    memoryLine: state.memoryLine,
   });
 
   requestAnimationFrame(frame);
 }
 
+state.memoryLine = memoryIntroLine(loadMemory(), LESSON_1_1.id);
 resize();
 updateButtons();
 requestAnimationFrame(frame);
