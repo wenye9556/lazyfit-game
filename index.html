@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>动起来！懒惰怪 · 第 1 课</title>
+  <style>
+    :root {
+      --bg: #0f111c;
+      --panel: #24283f;
+      --text: #fff4de;
+      --dim: #b8bdd3;
+      --yellow: #ffd166;
+      --green: #63d6a4;
+      --line: #373c57;
+      --red: #e47a86;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    body { display: flex; flex-direction: column; }
+    #stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      image-rendering: pixelated;
+      background: #151726;
+      border-radius: 12px;
+    }
+    #toolbar {
+      flex: 0 0 auto;
+      background: #151726;
+      border-top: 1px solid var(--line);
+      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    button, a.button {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 12px;
+      min-height: 40px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    button:focus-visible, a.button:focus-visible {
+      outline: 2px solid var(--yellow);
+      outline-offset: 2px;
+    }
+    button[aria-pressed="true"] {
+      background: var(--yellow);
+      color: #151726;
+      border-color: var(--yellow);
+      font-weight: 700;
+    }
+    button:disabled { opacity: 0.45; cursor: default; }
+    #status { color: var(--dim); font-size: 13px; min-height: 18px; line-height: 1.4; }
+    @media (max-width: 480px) {
+      button, a.button { padding: 8px 10px; font-size: 14px; min-height: 38px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game" aria-label="动起来！懒惰怪训练画面"></canvas>
+  </div>
+  <div id="toolbar">
+    <div class="row" role="group" aria-label="输入模式">
+      <button data-mode="guided" aria-pressed="true">引导</button>
+      <button data-mode="finger" aria-pressed="false">手指</button>
+      <button data-mode="motion" aria-pressed="false">真实（待验证）</button>
+    </div>
+    <div class="row">
+      <button id="start">开始</button>
+      <button id="pause">暂停</button>
+      <button id="stop">停止</button>
+      <button id="confirm">完成本组</button>
+      <button id="mute">静音</button>
+      <a class="button" href="./motion-test.html" target="_blank" rel="noopener">传感器测试</a>
+    </div>
+    <div id="status">选择模式，点开始。娱乐向运动体验，量力而行；如有不适立即停止。</div>
+  </div>
+  <script type="module" src="./src/lesson/main.js"></script>
+</body>
+</html>
