@@ -159,14 +159,24 @@ export class LessonAudio {
     osc.stop(time + 0.06);
   }
 
+  // 量化到最近的半拍网格（design §9.3：每个有效动作一个短音，量化到拍）
+  quantizeTime(subdivision = 2) {
+    if (!this.ctx) return 0;
+    const beatDur = 60 / this.bpm;
+    const grid = beatDur / subdivision;
+    const now = this.ctx.currentTime;
+    const k = Math.max(0, Math.ceil((now + 0.01 - this.nextTime) / grid));
+    return this.nextTime + k * grid;
+  }
+
   rep(source = 'measured') {
     if (!this.ctx) return;
-    this.click(this.ctx.currentTime, source === 'guided' ? 660 : 880, 0.032);
+    this.click(this.quantizeTime(2), source === 'guided' ? 660 : 880, 0.032);
   }
 
   cue(up = false) {
     if (!this.ctx) return;
-    this.click(this.ctx.currentTime, up ? 980 : 620, 0.025);
+    this.click(this.quantizeTime(2), up ? 980 : 620, 0.025);
   }
 
   kick(time) {

@@ -239,7 +239,7 @@ function center(ctx,state) {
     text(ctx,set.label,270,348,34,C.text,'bold');ring(ctx,state,phase);
     text(ctx,`${session.totalCurrentReps} / ${phase.target}`,270,500,88,C.yellow,'bold');
     let cue=set.kind==='squat'?'下 —— 上':set.kind==='seated'?'左 —— 右':'左 · 右 · 跟住拍子';
-    if(state.mode==='finger') cue=set.kind==='squat'?'在画面上向下滑':'左右交替点击 / A D';
+    if(state.mode==='finger') cue=(set.kind==='march'||set.kind==='seated')?'左右交替点击 / A D':'在画面上向下滑';
     if(session.currentAssisted) cue='已改引导计数 · 动作不用停';
     text(ctx,cue,270,674,state.mode==='finger'?23:27,session.currentAssisted?C.cyan:C.text,'bold');
     const leader=(set.customerLead && session.totalCurrentReps>=Math.max(0,phase.target-4))||state.lesson.customerLeadAll;
