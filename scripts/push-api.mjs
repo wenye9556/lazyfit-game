@@ -9,7 +9,7 @@ import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const REPO = 'wenye9556/lazyfit-game';
-const BRANCH = 'master';
+const BRANCH = 'main';
 
 function ghApi(endpoint, method = 'GET', body = null) {
   const args = ['api', endpoint, '--method', method];
