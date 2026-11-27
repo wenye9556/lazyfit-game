@@ -255,6 +255,12 @@
       <button id="replay">回放</button>
     </div>
 
+    <div class="actions">
+      <button id="import">导入 JSON 回放</button>
+      <a href="./" style="color:var(--text);text-decoration:none;text-align:center;padding:13px 14px;border:1px solid var(--line);border-radius:12px">返回游戏</a>
+      <input id="importFile" type="file" accept="application/json,.json" hidden />
+    </div>
+
     <div class="inject">
       <b>回放扰动注入（鲁棒性测试）</b>
       <label><input type="checkbox" id="injDownsample" /> 降采样到
@@ -353,6 +359,8 @@
       recordGaps: [],
       hiddenAt: 0,
       verdicts: {}, // key -> true/false
+      lastGraph: 0,
+      replaying: false,
     };
 
     function setStatus(text, type = '') {
@@ -444,6 +452,7 @@
     }
 
     function handleEvents(events) {
+      if (!events.length) return;
       for (const ev of events) {
         if (ev.type === 'rep') {
           if (isFalseMode()) {
@@ -465,6 +474,7 @@
     }
 
     function onMotion(event) {
+      if (app.replaying) return;
       const withGravity = event.accelerationIncludingGravity;
       if (!withGravity) return;
       if (withGravity.x == null && withGravity.y == null && withGravity.z == null) return;
@@ -501,7 +511,7 @@
       }
 
       history.push({ t: now, s: pipeline.signal });
-      drawGraph();
+      scheduleGraph();
     }
 
     function drawGraph() {
@@ -693,8 +703,9 @@
     function buildPayload() {
       return {
         meta: {
-          format: 2,
+          format: 3,
           mode: pipeline.modeKey,
+          gravity: pipeline.gravity,
           sampleRateHz: app.sampleRate,
           noiseMad: pipeline.noiseMad,
           baseline: pipeline.baseline,
@@ -770,11 +781,14 @@
       const samples = perturb(app.record);
       const injected = $('injDrop').checked || $('injDownsample').checked || $('injJitter').checked;
 
+      // 用录制时的标定参数和冻结重力回放，保证“回放 = 当时的检测”
+      const meta = buildPayload().meta;
+      const gravity = meta.gravity || pipeline.gravity;
       pipeline.reset();
       pipeline.setMode(pipeline.modeKey);
+      pipeline.seedGravity(gravity.x, gravity.y, gravity.z);
+      pipeline.freezeGravity();
       app.calibPhase = 'idle';
-      // 用录制时的标定参数回放，保证"回放 = 当时的检测"
-      const meta = buildPayload().meta;
       pipeline.noiseMad = meta.noiseMad;
       pipeline.baseline = meta.baseline;
       pipeline.threshold = meta.threshold;
@@ -785,12 +799,16 @@
       app.reps = [];
       history.clear();
 
+      app.replaying = true;
       for (const [t, ax, ay, az] of samples) {
         const events = pipeline.feed(ax, ay, az, t);
         handleEvents(events);
         history.push({ t, s: pipeline.signal });
       }
+      app.replaying = false;
 
+      updateCount();
+      updateMetrics();
       drawGraph();
       const label = isFalseMode() ? '误计' : '主计数';
       const value = isFalseMode() ? app.falseCount : app.count;
@@ -798,6 +816,56 @@
         `回放完成（${injected ? '含扰动 ' : ''}${samples.length} 样本）：${label} ${value}，拦截 ${app.rejected}。`,
         'good',
       );
+    }
+
+    function scheduleGraph() {
+      const now = performance.now();
+      if (now - app.lastGraph < 33) return;
+      app.lastGraph = now;
+      drawGraph();
+    }
+
+    async function importRecordFile(event) {
+      const input = event.target;
+      try {
+        const file = input.files?.[0];
+        if (!file) return;
+        if (file.size > 25 * 1024 * 1024) throw new Error('文件超过 25MB，请先缩短录制。');
+        const payload = JSON.parse(await file.text());
+        if (!payload?.meta || !Array.isArray(payload.samples) || payload.samples.length < 10) {
+          throw new Error('不是有效的传感器录制文件。');
+        }
+        const samples = payload.samples.filter((row) => Array.isArray(row) && row.length === 4 && row.every(Number.isFinite));
+        if (samples.length < 10) throw new Error('文件里没有足够的有效样本。');
+        app.record = samples;
+        app.recordGaps = Array.isArray(payload.meta.gaps) ? payload.meta.gaps : [];
+        app.sampleRate = Number(payload.meta.sampleRateHz) || 0;
+        app.recording = false;
+        $('record').textContent = '开始录制';
+        setMode(PIPELINE_MODES[payload.meta.mode] ? payload.meta.mode : 'squat');
+        pipeline.noiseMad = Number(payload.meta.noiseMad) || 0;
+        pipeline.baseline = Number(payload.meta.baseline) || 0;
+        pipeline.threshold = Number(payload.meta.threshold) || pipeline.threshold;
+        const gravity = payload.meta.gravity;
+        if (gravity && [gravity.x, gravity.y, gravity.z].every(Number.isFinite)) {
+          pipeline.seedGravity(gravity.x, gravity.y, gravity.z);
+          pipeline.freezeGravity();
+        }
+        app.verdicts = payload.meta.verdicts || {};
+        document.querySelectorAll('.verdict .row .v').forEach((element) => {
+          const verdict = app.verdicts[element.id];
+          const index = verdict === undefined ? 0 : verdict ? 1 : 2;
+          element.textContent = VERDICT_LABEL[index];
+          element.className = 'v ' + VERDICT_CLASS[index];
+        });
+        $('rate').textContent = app.sampleRate ? app.sampleRate + ' Hz' : '-- Hz';
+        updateMetrics();
+        setStatus(`已导入 ${samples.length} 个样本（格式 ${payload.meta.format || 1}）。现在可以原样或加扰动回放。`, 'good');
+      } catch (error) {
+        setStatus('导入失败：' + error.message, 'warn');
+      } finally {
+        input.value = '';
+      }
     }
 
     // 验收面板：点击行循环 待测 → 通过 → 失败
@@ -853,6 +921,8 @@
     $('record').addEventListener('click', toggleRecord);
     $('download').addEventListener('click', downloadRecord);
     $('replay').addEventListener('click', replayRecord);
+    $('import').addEventListener('click', () => $('importFile').click());
+    $('importFile').addEventListener('change', importRecordFile);
 
     if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
       setStatus('当前不是 HTTPS，手机可能无法启用传感器。请部署到 GitHub Pages。', 'warn');

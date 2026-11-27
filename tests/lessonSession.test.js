@@ -98,6 +98,36 @@ test('提前停止：记录当前组，报告标记早退', () => {
   assert.equal(report.sets[0].completed, false);
 });
 
+test('真实模式混合计数：实测与引导分别记录，不冒充实测', () => {
+  const session = new LessonSession(LESSON_1_1, 'motion');
+  session.start();
+  session.update(3000);
+  session.update(1000);
+  session.completeRep(undefined, 'measured');
+  session.completeRep(undefined, 'measured');
+  session.enableAssist('test');
+  session.update(session.phase.ms + 1);
+  const result = session.setResults[0];
+  assert.equal(result.measuredReps, 2);
+  assert.equal(result.guidedReps, 3);
+  assert.equal(result.reps, 5);
+  const report = session.getReport();
+  assert.equal(report.measuredReps.squat, 2);
+  assert.equal(report.guidedReps.squat, 3);
+  assert.equal(report.assisted, true);
+});
+
+test('真实模式连续无信号会改引导，不卡死课程', () => {
+  const session = new LessonSession(LESSON_1_1, 'motion');
+  session.start();
+  session.update(3000);
+  session.update(1000);
+  session.update(4801);
+  assert.equal(session.assisted, true);
+  assert.equal(session.totalCurrentReps, 2);
+  assert.equal(session.setResults.length, 0);
+});
+
 test('手指模式超时：记录实际次数，不冒充完成', () => {
   const session = new LessonSession(LESSON_1_1, 'finger');
   session.start();

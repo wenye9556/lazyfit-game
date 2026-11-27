@@ -1,397 +1,512 @@
 import { CANVAS_W, CANVAS_H } from '../config/constants.js';
-import { LESSON_1_1 } from './lessonData.js';
+import { LESSONS, getLesson, getNextLesson, getLessonVariant, BODY_MODE_LABELS } from './lessonData.js';
 import { LessonSession } from './session.js';
 import { LessonAudio } from './audio.js';
-import { drawLesson } from './scene.js';
+import { drawLesson, renderShareCard } from './scene.js';
 import { LessonInput } from './input.js';
-import { loadMemory, saveReport, memoryIntroLine } from './memory.js';
+import { loadMemory, saveReport, saveSettings, memoryIntroLine } from './memory.js';
+import { MotionController } from '../core/motionController.js';
 
-const canvas = document.getElementById('game');
+const $ = (id) => document.getElementById(id);
+const canvas = $('game');
 const ctx = canvas.getContext('2d');
-const stage = document.getElementById('stage');
-const statusEl = document.getElementById('status');
-const startBtn = document.getElementById('start');
-const pauseBtn = document.getElementById('pause');
-const stopBtn = document.getElementById('stop');
-const confirmBtn = document.getElementById('confirm');
-const muteBtn = document.getElementById('mute');
-const modeButtons = [...document.querySelectorAll('[data-mode]')];
+const stage = $('stage');
+const memory = loadMemory();
+const settings = memory.settings;
 
 const state = {
-  phase: 'title',
+  screen: 'home',
   mode: 'guided',
+  bodyMode: 'standing',
+  lesson: getLessonVariant(LESSONS[0]),
   session: null,
   report: null,
   audio: null,
+  motion: null,
   audioAvailable: true,
-  muted: false,
-  // 3-2-1 恢复倒数：恢复时先倒数，再解冻（design §4.7）
+  muted: settings.sound === false,
+  voice: settings.voice !== false,
+  reducedMotion: Boolean(settings.reducedMotion),
   countdownUntil: 0,
-  countdownValue: 0,
-  // 按住 0.6 秒提前结束（design §8.5：防止误触结束训练）
+  countdownValue: 3,
   stopHoldStart: 0,
   memoryLine: null,
+  preflight: { step: 'idle', progress: 0 },
   hiddenPaused: false,
+  lastCue: '',
 };
 
 let starting = false;
+let statusTimer = null;
 
-function setStatus(text) {
-  statusEl.textContent = text;
+function currentMemoryLine() {
+  return memoryIntroLine(loadMemory(), state.lesson.id);
 }
 
-function resizeBacking() {
+function showStatus(message, duration = 3200) {
+  const element = $('status');
+  element.textContent = message;
+  element.classList.toggle('visible', Boolean(message));
+  clearTimeout(statusTimer);
+  if (message && duration) statusTimer = setTimeout(() => element.classList.remove('visible'), duration);
+}
+
+function setScreen(screen) {
+  state.screen = screen;
+  stage.dataset.screen = screen;
+  $('home-controls').hidden = screen !== 'home';
+  $('training-controls').hidden = !['playing', 'countdown'].includes(screen);
+  $('pause-overlay').hidden = screen !== 'paused';
+  $('preflight').hidden = screen !== 'preflight';
+  $('report-controls').hidden = screen !== 'report';
+  updateUI();
+}
+
+function updateUI() {
+  document.body.classList.toggle('reduce-motion', state.reducedMotion);
+  document.querySelectorAll('[data-lesson]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.lesson === state.lesson.id));
+  });
+  document.querySelectorAll('[data-mode]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
+  });
+  document.querySelectorAll('[data-body]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.body === state.bodyMode));
+  });
+  const progress = loadMemory().completed;
+  document.querySelectorAll('[data-progress]').forEach((element) => {
+    if (progress[element.dataset.progress]) element.innerHTML = '<span class="done">✓ 已完成</span>';
+  });
+  $('start').textContent = `开始第 ${state.lesson.number} 课 · ${state.lesson.title}`;
+  $('pause').textContent = '暂停';
+  $('pause').disabled = state.screen !== 'playing';
+  $('stop').disabled = state.screen !== 'playing';
+  $('mute').textContent = state.muted ? '开声' : '静音';
+  $('confirm').hidden = !(state.screen === 'playing' && state.mode === 'guided' && state.session?.phase?.type === 'set');
+  $('sound-setting').textContent = `声音：${state.muted ? '关' : '开'}`;
+  $('voice-setting').textContent = `语音：${state.voice ? '开' : '关'}`;
+  $('motion-setting').textContent = `动效：${state.reducedMotion ? '减弱' : '标准'}`;
+  $('next-lesson').textContent = getNextLesson(state.lesson.id) && !state.report?.earlyExit ? '下一课' : '回首页';
+  const captions = {
+    guided: '跟着引导做，每组可点“完成本组”自我记录',
+    motion: state.bodyMode === 'standing' ? '深蹲与踏步计数；识别不清会自动改引导并标记' : '低冲击/坐姿使用自主跟练，不声称实测',
+    finger: '深蹲下滑；踏步左右点击或 A / D；只记录跟拍',
+  };
+  $('mode-caption').textContent = captions[state.mode];
+}
+
+function selectLesson(id) {
+  state.lesson = getLessonVariant(getLesson(id), state.bodyMode);
+  state.memoryLine = currentMemoryLine();
+  updateUI();
+}
+
+function selectMode(mode) {
+  if (mode === 'motion' && state.bodyMode !== 'standing') {
+    showStatus('低冲击和坐姿目前使用自主跟练，不假装实测。');
+    return;
+  }
+  state.mode = mode;
+  updateUI();
+}
+
+function selectBodyMode(bodyMode) {
+  state.bodyMode = bodyMode;
+  if (bodyMode !== 'standing' && state.mode === 'motion') state.mode = 'guided';
+  state.lesson = getLessonVariant(getLesson(state.lesson.id), bodyMode);
+  showStatus(bodyMode === 'standing' ? '站立课程。' : `${BODY_MODE_LABELS[bodyMode]}课程使用引导计数，按自己的能力完成。`);
+  updateUI();
+}
+
+function persistSettings() {
+  saveSettings({ sound: !state.muted, voice: state.voice, reducedMotion: state.reducedMotion });
+}
+
+function cleanup() {
+  state.audio?.stop();
+  state.motion?.stop();
+  state.audio = null;
+  state.motion = null;
+  state.session = null;
+  state.stopHoldStart = 0;
+  state.lastCue = '';
+  state.lowConfidence = 0;
+}
+
+async function startLesson() {
+  if (starting) return;
+  starting = true;
+  cleanup();
+  state.report = null;
+  state.lesson = getLessonVariant(getLesson(state.lesson.id), state.bodyMode);
+  try {
+    const audio = new LessonAudio(state.lesson.bpm, { voice: state.voice, muted: state.muted, variant: state.lesson.number });
+    state.audio = audio;
+    await audio.start();
+    state.audioAvailable = audio.available;
+    if (state.mode === 'motion') await startMotionPreflight();
+    else beginSession();
+  } catch (error) {
+    state.motion?.stop();
+    setScreen('preflight');
+    $('preflight-title').textContent = '真实动作暂时不可用';
+    $('preflight-text').textContent = error.message || '传感器开启失败。';
+    $('preflight-detail').textContent = '可以立即改用自主跟练，不影响三课故事和毕业报告。';
+    showStatus(error.message || '传感器开启失败。', 5000);
+  } finally {
+    starting = false;
+  }
+}
+
+async function startMotionPreflight() {
+  setScreen('preflight');
+  state.preflight = { step: 'permission', progress: 0 };
+  $('preflight-title').textContent = '开启真实动作';
+  $('preflight-text').textContent = '需要运动传感器权限。数据只在本机处理，不上传。';
+  $('preflight-detail').textContent = '手机握在胸前；建议挂绳。疼痛或不适时立即停止。';
+  $('preflight-progress').style.width = '0%';
+  const motion = new MotionController({
+    onCalibration(step, progress) {
+      state.preflight = { step, progress };
+      if (step === 'still') {
+        $('preflight-title').textContent = '第一步 · 站好 1 秒';
+        $('preflight-text').textContent = '手机握在胸前，保持不动。';
+      } else if (step === 'reps') {
+        $('preflight-title').textContent = '第二步 · 慢慢深蹲 2 次';
+        $('preflight-text').textContent = '不用蹲深。检测到两次就开始正式课程。';
+      }
+      $('preflight-detail').textContent = step === 'reps' ? `预备动作 ${Math.min(2, Math.round(progress * 2))} / 2` : '正在读取本机信号';
+      $('preflight-progress').style.width = `${Math.round((step === 'reps' ? 50 + progress * 50 : progress * 50))}%`;
+    },
+    onReady() { beginSession(); },
+    onRep(event) { handleMotionRep(event); },
+    onRate(rate) {
+      if (rate < 12) showStatus('当前采样率较低；识别不清时会自动改引导。');
+    },
+    onError(message) {
+      if (state.screen === 'preflight') {
+        $('preflight-title').textContent = '可以换一种方式开始';
+        $('preflight-text').textContent = message;
+        $('preflight-detail').textContent = '不会因为检测不到而卡住课程。';
+      } else if (state.screen === 'playing') {
+        state.session?.enableAssist('sensor-stall');
+      }
+    },
+  });
+  state.motion = motion;
+  await motion.enable();
+  motion.beginCalibration('squat');
+}
+
+function phaseSpeech(phase) {
+  const session = state.session;
+  if (!session || !state.audio) return;
+  if (phase.type === 'intro') state.audio.say(state.lesson.lines.intro);
+  if (phase.type === 'rest') state.audio.say('吸气，呼气。不用按屏幕。');
+  if (phase.type === 'prep') {
+    const line = state.lesson.lines[`set${session.currentSetNumber}`];
+    state.audio.say(`${session.currentSet?.label}。${line || ''}`);
+  }
+  if (phase.type === 'set') state.audio.say('开始');
+  if (phase.type === 'transform') state.audio.say(state.lesson.lines.transform);
+}
+
+function beginSession() {
+  if (state.screen === 'playing') return;
+  const session = new LessonSession(state.lesson, state.mode, {
+    onPhase(phase) {
+      state.audio?.setResting(phase.type === 'rest');
+      if (phase.type === 'transform') {
+        state.motion?.stop();
+        state.audio?.transform();
+      } else if (['prep', 'set'].includes(phase.type) && state.mode === 'motion') {
+        const kind = session.currentSet?.kind;
+        if (kind === 'squat' || kind === 'march') state.motion?.track(kind);
+      }
+      phaseSpeech(phase);
+      updateUI();
+    },
+    onRep(reps, target, detail) {
+      if (detail.source !== 'guided') {
+        state.audio?.rep(detail.source);
+        if (navigator.vibrate) navigator.vibrate(10);
+      }
+      showStatus(`${state.mode === 'finger' ? '跟拍' : detail.source === 'guided' ? '引导' : '数到了'} ${reps}/${target}`, 700);
+      updateUI();
+    },
+    onAssist() {
+      showStatus('已改引导计数，动作不用停；报告会分别标记。', 4000);
+      state.audio?.say('改为引导计数，动作不用停。');
+    },
+    onSetComplete(result) {
+      if (result.completed) state.audio?.addLayer(session.completedSets);
+      showStatus(`${result.label}：${result.reps}/${result.target}，这组到了。`, 1600);
+      updateUI();
+    },
+    onFinish(report) {
+      state.report = report;
+      saveReport(report);
+      state.memoryLine = currentMemoryLine();
+      state.motion?.stop();
+      // 正常完成时让转变解决和弦（2.3s）播完再停，不要腰斩"留一拍空白后的解决"
+      if (report.earlyExit) {
+        state.audio?.stop();
+      } else {
+        const audio = state.audio;
+        window.setTimeout(() => { if (state.audio === audio) audio?.stop(); }, 2900);
+      }
+      setScreen('report');
+      showStatus(report.earlyExit ? '今天到这里，也很好。' : '今天，一起动了。');
+    },
+  });
+  state.session = session;
+  setScreen('playing');
+  session.start(performance.now());
+}
+
+function handleMotionRep(event) {
+  if (state.screen !== 'playing' || state.session?.phase?.type !== 'set') return;
+  if (event.confidence < 0.42) {
+    state.lowConfidence = (state.lowConfidence || 0) + 1;
+    if (state.lowConfidence >= 3) state.session.enableAssist('low-confidence');
+  } else {
+    state.lowConfidence = 0;
+  }
+  if (state.motion) state.motion.lastRepFlash = 1;
+  state.session.completeRep(undefined, 'measured');
+}
+
+function pauseSession() {
+  if (state.screen !== 'playing') return;
+  state.session?.pause(performance.now());
+  state.audio?.pause();
+  state.motion?.pause();
+  setScreen('paused');
+  showStatus('已暂停。准备好再继续。', 0);
+}
+
+function beginResumeCountdown() {
+  if (!state.session) return;
+  state.countdownUntil = performance.now() + 3000;
+  state.countdownValue = 3;
+  setScreen('countdown');
+  showStatus('准备——3', 900);
+}
+
+function finishResumeCountdown() {
+  state.session?.resume(performance.now());
+  state.audio?.resume();
+  state.motion?.resume();
+  setScreen('playing');
+  showStatus('继续。', 800);
+}
+
+function backHome() {
+  cleanup();
+  state.report = null;
+  state.hiddenPaused = false;
+  state.lesson = getLessonVariant(getLesson(state.lesson.id), state.bodyMode);
+  state.memoryLine = currentMemoryLine();
+  setScreen('home');
+  showStatus('一分钟正式训练。没有失败，随时可停。', 2500);
+}
+
+function fallback(mode) {
+  state.motion?.stop();
+  state.motion = null;
+  state.mode = mode;
+  startLesson();
+}
+
+function nextLesson() {
+  if (!state.report?.earlyExit) {
+    const next = getNextLesson(state.lesson.id);
+    if (next) {
+      state.lesson = getLessonVariant(next, state.bodyMode);
+      startLesson();
+      return;
+    }
+  }
+  backHome();
+}
+
+function shareCard() {
+  if (!state.report) return;
+  const card = renderShareCard(state);
+  card.toBlob((blob) => {
+    if (!blob) { showStatus('保存失败，可以截图分享报告。'); return; }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `懒惰怪-${state.lesson.id}-训练卡.png`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showStatus('分享卡已生成。');
+  }, 'image/png');
+}
+
+new LessonInput(canvas, {
+  getSetKind() {
+    if (state.screen !== 'playing' || state.session?.phase?.type !== 'set') return null;
+    return state.session.currentSet?.kind || null;
+  },
+  onRep() {
+    if (state.screen === 'playing' && state.mode === 'finger') state.session?.completeRep(undefined, 'finger');
+  },
+});
+
+document.querySelectorAll('[data-lesson]').forEach((button) => button.addEventListener('click', () => selectLesson(button.dataset.lesson)));
+document.querySelectorAll('[data-mode]').forEach((button) => button.addEventListener('click', () => selectMode(button.dataset.mode)));
+document.querySelectorAll('[data-body]').forEach((button) => button.addEventListener('click', () => selectBodyMode(button.dataset.body)));
+$('start').addEventListener('click', startLesson);
+$('pause').addEventListener('click', pauseSession);
+$('resume').addEventListener('click', beginResumeCountdown);
+$('restart').addEventListener('click', startLesson);
+$('pause-home').addEventListener('click', backHome);
+$('retry').addEventListener('click', startLesson);
+$('next-lesson').addEventListener('click', nextLesson);
+$('report-home').addEventListener('click', backHome);
+$('share').addEventListener('click', shareCard);
+$('confirm').addEventListener('click', () => state.session?.completeCurrentSet());
+$('preflight-guided').addEventListener('click', () => fallback('guided'));
+$('preflight-finger').addEventListener('click', () => fallback('finger'));
+$('preflight-cancel').addEventListener('click', backHome);
+$('mute').addEventListener('click', () => {
+  state.muted = state.audio ? state.audio.toggleMute() : !state.muted;
+  persistSettings(); updateUI();
+});
+$('sound-setting').addEventListener('click', () => { state.muted = !state.muted; persistSettings(); updateUI(); });
+$('voice-setting').addEventListener('click', () => { state.voice = !state.voice; persistSettings(); updateUI(); });
+$('motion-setting').addEventListener('click', () => { state.reducedMotion = !state.reducedMotion; persistSettings(); updateUI(); });
+
+function stopStart(event) {
+  if (state.screen !== 'playing') return;
+  event.preventDefault();
+  state.stopHoldStart = performance.now();
+  $('stop').setPointerCapture?.(event.pointerId);
+}
+function stopEnd() {
+  if (!state.stopHoldStart) return;
+  const held = performance.now() - state.stopHoldStart;
+  state.stopHoldStart = 0;
+  if (held >= 600 && state.screen === 'playing') state.session?.stop();
+}
+$('stop').addEventListener('pointerdown', stopStart);
+$('stop').addEventListener('pointerup', stopEnd);
+$('stop').addEventListener('pointercancel', () => { state.stopHoldStart = 0; });
+$('stop').addEventListener('pointerleave', () => { state.stopHoldStart = 0; });
+
+window.addEventListener('keydown', (event) => {
+  if (event.code === 'Space' && !['BUTTON', 'A'].includes(document.activeElement?.tagName)) {
+    event.preventDefault();
+    if (state.screen === 'home') startLesson();
+    else if (state.screen === 'playing') pauseSession();
+    else if (state.screen === 'paused') beginResumeCountdown();
+  }
+  if (event.key === 'Escape' && state.screen === 'playing') pauseSession();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (state.screen === 'playing') { state.hiddenPaused = true; pauseSession(); }
+    if (state.screen === 'countdown') {
+      // 倒数期间切后台：倒数作废，退回暂停态，回来后重新 3-2-1
+      state.hiddenPaused = true;
+      state.session?.pause(performance.now());
+      state.audio?.pause();
+      state.motion?.pause();
+      setScreen('paused');
+      showStatus('已自动暂停。准备好再继续。', 0);
+    }
+    if (state.screen === 'preflight') backHome();
+  } else if (state.hiddenPaused) {
+    state.hiddenPaused = false;
+    beginResumeCountdown();
+  }
+});
+
+function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = CANVAS_W * dpr;
   canvas.height = CANVAS_H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.imageSmoothingEnabled = false;
 }
-
-function fitCanvas() {
-  const rect = stage.getBoundingClientRect();
-  const scale = Math.min(rect.width / CANVAS_W, rect.height / CANVAS_H);
-  canvas.style.width = Math.max(1, Math.floor(CANVAS_W * scale)) + 'px';
-  canvas.style.height = Math.max(1, Math.floor(CANVAS_H * scale)) + 'px';
-}
-
-function resize() {
-  resizeBacking();
-  fitCanvas();
-}
-
 window.addEventListener('resize', resize);
 
-function updateButtons() {
-  const isPlaying = state.phase === 'playing';
-  const isPaused = state.phase === 'paused';
-  const isCountdown = state.phase === 'countdown';
-  const isReport = state.phase === 'report';
-  const busy = isPlaying || isPaused || isCountdown;
-
-  startBtn.textContent = isReport ? '再练一次' : (busy ? '重新开始' : '开始');
-  pauseBtn.textContent = isPaused ? '继续' : '暂停';
-  pauseBtn.disabled = !(isPlaying || isPaused);
-
-  stopBtn.textContent = isReport ? '回首页' : '停止（按住 0.6 秒）';
-  stopBtn.disabled = state.phase === 'title' || isCountdown;
-
-  const canConfirm = isPlaying
-    && state.mode === 'guided'
-    && state.session?.phase?.type === 'set';
-  confirmBtn.disabled = !canConfirm;
-  confirmBtn.setAttribute('aria-disabled', String(!canConfirm));
-
-  muteBtn.textContent = state.muted ? '开声' : '静音';
-
-  modeButtons.forEach((button) => {
-    button.disabled = busy;
-    button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
-  });
-}
-
-function selectMode(mode) {
-  if (state.phase === 'playing' || state.phase === 'paused') return;
-  if (mode === 'motion') {
-    setStatus('真实模式要等传感器测试通过；先用引导或手指。');
-    return;
-  }
-
-  state.mode = mode;
-  updateButtons();
-
-  if (mode === 'guided') {
-    setStatus('引导模式：跟着音频做，做完点“完成本组”。');
-  } else {
-    setStatus('手指模式：深蹲下滑，原地踏步左右交替点击。');
-  }
-}
-
-async function startLesson() {
-  if (starting) return;
-  starting = true;
-
-  try {
-    state.audio?.stop();
-    state.session = null;
-    state.report = null;
-    state.phase = 'title';
-    updateButtons();
-
-    const audio = new LessonAudio(LESSON_1_1.bpm);
-    state.audio = audio;
-    await audio.start();
-    state.audioAvailable = audio.available;
-    state.muted = audio.muted;
-
-    const session = new LessonSession(LESSON_1_1, state.mode, {
-      onPhase() {
-        updateButtons();
-      },
-      onRep(reps, target) {
-        setStatus(`${state.mode === 'finger' ? '跟拍' : '实测'} ${reps}/${target}`);
-      },
-      onSetComplete(result) {
-        if (result.completed && state.audio) {
-          state.audio.addLayer(state.session.completedSets);
-        }
-        setStatus(`${result.label}：${result.reps}/${result.target}${result.completed ? ' 完成' : ' 到这里'}`);
-        updateButtons();
-      },
-      onFinish(report) {
-        state.report = report;
-        state.phase = 'report';
-        saveReport(report);
-        if (report.earlyExit) {
-          state.audio?.stop();
-        } else {
-          state.audio?.transform();
-          window.setTimeout(() => state.audio?.stop(), 2600);
-        }
-        updateButtons();
-        setStatus('训练结束。今天，一起动了。');
-      },
-    });
-
-    state.session = session;
-    state.session.start();
-    state.phase = 'playing';
-    updateButtons();
-    setStatus(audio.available ? '开始。手机握在胸前。' : '音频不可用，已切换视觉节拍。');
-  } finally {
-    starting = false;
-  }
-}
-
-function pauseSession() {
-  state.session?.pause();
-  state.audio?.pause();
-  state.phase = 'paused';
-}
-
-// 恢复 = 3-2-1 倒数后才解冻（design §4.7）
-// 倒数期间会话与音频保持冻结，防止玩家还没准备好就走表
-function beginResumeCountdown() {
-  state.phase = 'countdown';
-  state.countdownUntil = performance.now() + 3000;
-  state.countdownValue = 3;
-  setStatus('准备——3');
-  updateButtons();
-}
-
-function finishResumeCountdown() {
-  state.session?.resume();
-  state.audio?.resume();
-  state.phase = 'playing';
-  setStatus('继续。');
-  updateButtons();
-}
-
-function pauseToggle() {
-  if (state.phase === 'playing') {
-    pauseSession();
-    setStatus('已暂停。点继续。');
-  } else if (state.phase === 'paused') {
-    beginResumeCountdown();
-    return;
-  }
-  updateButtons();
-}
-
-function backToTitle() {
-  state.audio?.stop();
-  state.audio = null;
-  state.session = null;
-  state.report = null;
-  state.phase = 'title';
-  state.stopHoldStart = 0;
-  state.memoryLine = memoryIntroLine(loadMemory(), LESSON_1_1.id);
-  setStatus('回到首页。选择模式，点开始。');
-  updateButtons();
-}
-
-function finishLesson() {
-  // 提前结束 / 正常结束共用：报告已在 session.stop/onFinish 中生成
-  state.phase = 'report';
-  updateButtons();
-}
-
-function stopLesson() {
-  if (state.phase === 'report') {
-    backToTitle();
-    return;
-  }
-  // 训练中的停止走"按住 0.6 秒"，见下方 press/hold 逻辑
-}
-
-function restart() {
-  state.audio?.stop();
-  state.audio = null;
-  state.session = null;
-  state.report = null;
-  state.phase = 'title';
-  updateButtons();
-  startLesson();
-}
-
-function muteToggle() {
-  if (state.audio) {
-    state.muted = state.audio.toggleMute();
-  } else {
-    state.muted = !state.muted;
-  }
-  updateButtons();
-}
-
-function confirmSet() {
-  if (state.phase !== 'playing' || state.mode !== 'guided') return;
-  state.session?.completeCurrentSet();
-  updateButtons();
-}
-
-new LessonInput(canvas, {
-  getSetKind() {
-    if (state.phase !== 'playing' || !state.session) return null;
-    if (state.session.phase?.type !== 'set') return null;
-    return state.session.currentSet?.kind || null;
-  },
-  onRep() {
-    if (state.phase === 'playing' && state.mode === 'finger') {
-      state.session?.completeRep();
-    }
-  },
-});
-
-modeButtons.forEach((button) => {
-  button.addEventListener('click', () => selectMode(button.dataset.mode));
-});
-
-startBtn.addEventListener('click', () => {
-  if (state.phase === 'playing' || state.phase === 'paused') {
-    restart();
-  } else {
-    startLesson();
-  }
-});
-
-pauseBtn.addEventListener('click', pauseToggle);
-confirmBtn.addEventListener('click', confirmSet);
-muteBtn.addEventListener('click', muteToggle);
-
-// 按住 0.6 秒提前结束（design §8.5），报告页点击即回首页
-const STOP_HOLD_MS = 600;
-
-function stopPressStart(event) {
-  if (state.phase === 'report') return; // click 处理
-  if (state.phase !== 'playing' && state.phase !== 'paused') return;
-  event.preventDefault();
-  state.stopHoldStart = performance.now();
-}
-
-function stopPressEnd() {
-  if (!state.stopHoldStart) return;
-  const held = performance.now() - state.stopHoldStart;
-  state.stopHoldStart = 0;
-  if (held >= STOP_HOLD_MS && (state.phase === 'playing' || state.phase === 'paused')) {
-    state.session?.stop();
-    state.audio?.stop();
-    finishLesson();
-  }
-}
-
-stopBtn.addEventListener('click', () => {
-  if (state.phase === 'report') stopLesson();
-});
-stopBtn.addEventListener('pointerdown', stopPressStart);
-stopBtn.addEventListener('pointerup', stopPressEnd);
-stopBtn.addEventListener('pointercancel', () => { state.stopHoldStart = 0; });
-stopBtn.addEventListener('pointerleave', () => { state.stopHoldStart = 0; });
-
-// 切后台冻结：会话时钟、音频调度、检测窗口一起冻（design §4.7）
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    if (state.phase === 'playing') {
-      state.hiddenPaused = true;
-      pauseSession();
-      updateButtons();
-      setStatus('已自动暂停。回来后 3-2-1 继续。');
-    }
-  } else if (state.hiddenPaused) {
-    state.hiddenPaused = false;
-    // 恢复时清空运动输入状态，防止后台前后的样本拼成假动作
-    beginResumeCountdown();
-  }
-});
-
-window.addEventListener('keydown', (event) => {
-  if (event.code === 'Space') {
-    event.preventDefault();
-    if (state.phase === 'title' || state.phase === 'report') {
-      startLesson();
-    } else {
-      pauseToggle();
-    }
-    return;
-  }
-
-  const key = event.key.toLowerCase();
-  if (key === 'r') {
-    event.preventDefault();
-    restart();
-    return;
-  }
-  if (key === 'm') {
-    event.preventDefault();
-    muteToggle();
-    return;
-  }
-  if (state.phase === 'title' && ['1', '2', '3'].includes(key)) {
-    const modes = ['guided', 'finger', 'motion'];
-    selectMode(modes[Number(key) - 1]);
-  }
-});
-
 let last = performance.now();
+let lastFrameAt = performance.now();
+// 真实动作信号波形环形缓冲（design：信号→计数→怪物反应的可视化证据链）
+const signalRing = [];
+const SIGNAL_CAP = 96;
 
 function frame(now) {
-  const dt = Math.min(now - last, 100);
+  const dt = Math.min(100, Math.max(0, now - last));
   last = now;
-
-  if (state.phase === 'countdown') {
-    const remainMs = state.countdownUntil - now;
-    const nextValue = Math.max(1, Math.ceil(remainMs / 1000));
-    if (nextValue !== state.countdownValue && remainMs > 0) {
-      state.countdownValue = nextValue;
-      setStatus(`准备——${nextValue}`);
+  lastFrameAt = performance.now();
+  if (state.screen === 'countdown') {
+    const remain = state.countdownUntil - now;
+    const value = Math.max(1, Math.ceil(remain / 1000));
+    if (value !== state.countdownValue && remain > 0) {
+      state.countdownValue = value;
+      showStatus(`准备——${value}`, 900);
     }
-    if (remainMs <= 0) {
-      finishResumeCountdown();
+    if (remain <= 0) finishResumeCountdown();
+  }
+  if (state.screen === 'playing' && state.session) {
+    state.session.tick(now);
+    const phase = state.session.phase;
+    const set = state.session.currentSet;
+    if (phase?.type === 'set' && set && !state.session.paused) {
+      const divisions = set.kind === 'squat' ? 2 : 1;
+      const cueIndex = Math.floor(state.session.phaseElapsed / (set.repMs / divisions));
+      const key = `${state.lesson.id}:${state.session.phaseIndex}:${cueIndex}`;
+      if (cueIndex > 0 && key !== state.lastCue) {
+        state.lastCue = key;
+        state.audio?.cue(cueIndex % 2 === 1);
+      }
     }
   }
-
-  if (state.phase === 'playing' && state.session) {
-    state.session.update(dt);
+  // 每帧采样一次真实信号（约 60Hz 上限，环形写入）
+  if (state.motion?.pipeline && state.screen === 'playing') {
+    signalRing.push({ s: state.motion.pipeline.signal, hit: state.motion.lastRepFlash || 0 });
+    if (signalRing.length > SIGNAL_CAP) signalRing.shift();
+    if (state.motion.lastRepFlash) state.motion.lastRepFlash = 0;
+  } else if (state.screen !== 'playing' && signalRing.length) {
+    signalRing.length = 0;
   }
-
   drawLesson(ctx, {
-    phase: state.phase,
-    mode: state.mode,
-    session: state.session,
-    report: state.report,
-    lesson: LESSON_1_1,
-    audioAvailable: state.audioAvailable,
-    muted: state.muted,
-    countdownValue: state.phase === 'countdown' ? state.countdownValue : 0,
-    stopHoldProgress: state.stopHoldStart
-      ? Math.min(1, (now - state.stopHoldStart) / 600)
-      : 0,
-    memoryLine: state.memoryLine,
-  });
-
+    ...state,
+    signalRing: state.mode === 'motion' ? signalRing : null,
+    motionThreshold: state.motion?.pipeline?.threshold || 0,
+    stopHoldProgress: state.stopHoldStart ? Math.min(1, (now - state.stopHoldStart) / 600) : 0,
+  }, now);
   requestAnimationFrame(frame);
 }
 
-state.memoryLine = memoryIntroLine(loadMemory(), LESSON_1_1.id);
+state.memoryLine = currentMemoryLine();
 resize();
-updateButtons();
+updateUI();
+showStatus('');
 requestAnimationFrame(frame);
+
+// rAF 兜底：无头/受限渲染环境 rAF 可能不产帧，游戏主循环会假死。
+// watchdog 发现 100ms 无帧就手动补一帧；正常浏览器下它永远不触发。
+setInterval(() => {
+  if (performance.now() - lastFrameAt > 100) frame(performance.now());
+}, 50);
+
+// 自动化验收只读句柄：browser-smoke 按状态机驱动，不猜秒数
+Object.defineProperty(window, '__lz', {
+  get: () => ({
+    screen: state.screen,
+    phaseType: state.session?.phase?.type || null,
+    setIndex: state.session?.phase?.setIndex ?? null,
+    reps: state.session?.totalCurrentReps ?? 0,
+    completedSets: state.session?.completedSets ?? 0,
+    setResults: state.session?.setResults?.length ?? 0,
+    finished: Boolean(state.session?.finished),
+    mode: state.mode,
+    lessonId: state.lesson.id,
+  }),
+});

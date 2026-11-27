@@ -23,13 +23,13 @@ function ghApi(endpoint, method = 'GET', body = null) {
 
 const message = process.argv[2] || `deploy snapshot ${new Date().toISOString()}`;
 
-// 1. 枚举 git 跟踪文件（自动排除 .gitignore 内容）
-const files = execSync('git ls-files', { encoding: 'utf8' })
+// 1. 枚举已跟踪与未跟踪文件（自动排除 .gitignore；新文件不会静默漏传）
+const files = [...new Set(execSync('git ls-files -co --exclude-standard', { encoding: 'utf8' })
   .split('\n')
   .map((line) => line.trim())
-  .filter(Boolean);
+  .filter(Boolean))];
 
-console.log(`[push-api] ${files.length} 个跟踪文件`);
+console.log(`[push-api] ${files.length} 个待上传文件`);
 
 // 2. 逐个创建 blob
 const entries = [];
@@ -46,7 +46,7 @@ console.log(`[push-api] blobs 完成`);
 // 3. 创建 tree（全量快照）
 const tree = ghApi(`repos/${REPO}/git/trees`, 'POST', { tree: entries });
 
-// 4. 找父提交（如果远端已有 master）
+// 4. 找父提交（如果远端已有分支）
 let parents = [];
 try {
   const ref = ghApi(`repos/${REPO}/git/ref/heads/${BRANCH}`);
@@ -63,9 +63,9 @@ const commit = ghApi(`repos/${REPO}/git/commits`, 'POST', {
 });
 
 // 6. 更新/创建 ref
-try {
-  ghApi(`repos/${REPO}/git/refs/heads/${BRANCH}`, 'PATCH', { sha: commit.sha, force: true });
-} catch {
+if (parents.length) {
+  ghApi(`repos/${REPO}/git/refs/heads/${BRANCH}`, 'PATCH', { sha: commit.sha, force: false });
+} else {
   ghApi(`repos/${REPO}/git/refs`, 'POST', { ref: `refs/heads/${BRANCH}`, sha: commit.sha });
 }
 

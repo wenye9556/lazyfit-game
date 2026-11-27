@@ -1,70 +1,86 @@
-// 教练"记得你"系统（design §7.3）
-// 只存本地、只引用真实记录；禁止任何姿势/体力/卡路里评价。
-// 存储键沿用 design §5.3 命名空间：lazyfit.*
+const KEY = 'lazyfit.memory.v2';
+const PREVIOUS_KEY = 'lazyfit.memory.v1';
+const EMPTY = () => ({ lessons: {}, completed: {}, settings: {} });
 
-const KEY = 'lazyfit.memory.v1';
+function read(storage, key) {
+  const raw = storage?.getItem(key);
+  if (!raw) return null;
+  const data = JSON.parse(raw);
+  return data && typeof data === 'object' && typeof data.lessons === 'object' ? data : null;
+}
 
-export function loadMemory(storage = globalThis.localStorage) {
+export function loadMemory(storage) {
   try {
-    const raw = storage?.getItem(KEY);
-    if (!raw) return { lessons: {} };
-    const data = JSON.parse(raw);
-    if (!data || typeof data !== 'object' || typeof data.lessons !== 'object') {
-      return { lessons: {} };
-    }
-    return data;
+    const target = storage ?? globalThis.localStorage;
+    const data = read(target, KEY) || read(target, PREVIOUS_KEY);
+    if (!data) return EMPTY();
+    return {
+      lessons: data.lessons || {},
+      completed: data.completed || {},
+      settings: { sound: true, voice: true, reducedMotion: false, ...(data.settings || {}) },
+    };
   } catch {
-    return { lessons: {} };
+    return EMPTY();
   }
 }
 
-export function saveReport(report, storage = globalThis.localStorage) {
+function writeMemory(memory, storage) {
   try {
-    const memory = loadMemory(storage);
-    memory.lessons[report.lessonId] = {
-      lessonId: report.lessonId,
-      finishedAt: new Date().toISOString(),
-      mode: report.mode,
-      completedSets: report.completedSets,
-      totalReps: report.totalReps,
-      earlyExit: report.earlyExit,
-      stoppedInSet: report.earlyExit
-        ? (report.sets.length ? report.sets[report.sets.length - 1].label : null)
-        : null,
-      rhythmCv: report.rhythmCv ?? null,
-    };
-    storage?.setItem(KEY, JSON.stringify(memory));
+    const target = storage ?? globalThis.localStorage;
+    target?.setItem(KEY, JSON.stringify(memory));
     return true;
   } catch {
-    return false; // 存档损坏/不可用不崩溃（design §10.7）
+    return false;
   }
 }
 
-// 根据上次记录生成开场台词；没有记录返回 null
-// 规则与 design §7.3 表格一一对应
-export function memoryIntroLine(memory, lessonId) {
-  const last = memory?.lessons?.[lessonId];
-  if (!last) return null;
+export function saveReport(report, storage) {
+  const memory = loadMemory(storage);
+  memory.lessons[report.lessonId] = {
+    lessonId: report.lessonId,
+    finishedAt: new Date().toISOString(),
+    mode: report.mode,
+    completedSets: report.completedSets,
+    totalSets: report.totalSets,
+    totalReps: report.totalReps,
+    earlyExit: report.earlyExit,
+    stoppedInSet: report.earlyExit && report.sets.length
+      ? report.sets[report.sets.length - 1].label : null,
+    rhythmCv: report.rhythmCv ?? null,
+  };
+  if (!report.earlyExit && report.completedSets >= report.totalSets) {
+    memory.completed[report.lessonId] = true;
+  }
+  return writeMemory(memory, storage);
+}
 
+export function saveSettings(settings, storage) {
+  const memory = loadMemory(storage);
+  memory.settings = { ...memory.settings, ...settings };
+  return writeMemory(memory, storage);
+}
+
+function lineFor(last) {
+  if (!last) return null;
   if (last.earlyExit && last.stoppedInSet) {
     return `上次你停在${last.stoppedInSet}。今天能从哪里开始，就从哪里开始。`;
   }
-
   if (last.mode === 'guided' || last.mode === 'finger') {
-    const label = last.mode === 'guided' ? '安静模式' : '跟拍模式';
-    return `上次你用${label}完成了这一课。`;
+    return `上次你用${last.mode === 'guided' ? '自主跟练（安静模式）' : '安静跟拍（跟拍模式）'}完成了这一课。`;
   }
-
-  if (last.completedSets >= 3) {
-    if (last.rhythmCv != null && last.rhythmCv > 0.3) {
-      return '上次结尾有点急；今天不用追拍。';
-    }
-    return '上次三组都到了，今天还按你的速度。';
+  if (last.totalReps > 0 && last.totalReps < 5) return null;
+  if (last.completedSets >= (last.totalSets || 3)) {
+    return last.rhythmCv != null && last.rhythmCv > 0.3
+      ? '上次结尾有点急；今天不用追拍。'
+      : '上次三组都到了，今天还按你的速度。';
   }
+  return null;
+}
 
-  if (last.totalReps > 0 && last.totalReps < 5) {
-    return null; // 有效动作 <5 次：不评价节奏、幅度（design §7.3）
-  }
-
+export function memoryIntroLine(memory, lessonId) {
+  const own = lineFor(memory?.lessons?.[lessonId]);
+  if (own) return own;
+  if (lessonId === '1-2') return lineFor(memory?.lessons?.['1-1']);
+  if (lessonId === '1-3') return lineFor(memory?.lessons?.['1-2']) || lineFor(memory?.lessons?.['1-1']);
   return null;
 }
