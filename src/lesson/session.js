@@ -62,7 +62,6 @@ export class LessonSession {
     // 后台节流/无头渲染/低帧率设备上，训练节奏都不会失真；
     // 暂停时墙钟冻结（pause 记录时刻，resume 平移锚点）。
     this.wallAnchor = now;
-    this.wallPhaseAnchor = now;
     this.enterPhase();
   }
 
@@ -70,8 +69,8 @@ export class LessonSession {
   tick(now) {
     if (this.paused || this.finished || !Number.isFinite(now)) return;
     const dt = now - this.wallAnchor;
-    this.wallAnchor = now;
     if (dt <= 0) return;
+    this.wallAnchor = now;
     this.phaseElapsed += dt;
     this.elapsed += dt;
     this.applyTime();
@@ -188,12 +187,14 @@ export class LessonSession {
   }
 
   pause(now) {
+    if (this.paused) return;
     this.paused = true;
     if (Number.isFinite(now)) this.pausedAt = now;
   }
 
   // 恢复时平移墙钟锚点：暂停期间不累计任何时间（design：冻结语义）
   resume(now) {
+    if (!this.paused) return;
     this.paused = false;
     if (Number.isFinite(now) && Number.isFinite(this.pausedAt)) {
       this.wallAnchor += now - this.pausedAt;
@@ -251,7 +252,7 @@ export class LessonSession {
       sets: this.setResults.map((set) => ({ ...set, repTimes: [...set.repTimes] })),
       earlyExit: this.earlyExit,
       customerLine: this.lesson.lines.customer,
-      coachLine: this.earlyExit ? '今天到这里，也很好。下次从这一组继续。' : this.lesson.lines.coach,
+      coachLine: this.earlyExit ? '今天到这里，也很好。下次不用补，直接再来。' : this.lesson.lines.coach,
       createdAt: new Date().toISOString(),
     };
   }

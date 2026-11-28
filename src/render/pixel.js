@@ -30,8 +30,8 @@ export function drawSpriteCached(ctx, sprite, x, y, scale, colors = DEFAULT_COLO
   let image = cache.get(cacheKey);
   if (!image) {
     image = document.createElement('canvas');
-    image.width = Math.max(...sprite.map((row) => row.length)) * scale;
-    image.height = sprite.length * scale;
+    image.width = Math.ceil(Math.max(...sprite.map((row) => row.length)) * scale);
+    image.height = Math.ceil(sprite.length * scale);
     drawSprite(image.getContext('2d'), sprite, 0, 0, scale, colors);
     cache.set(cacheKey, image);
   }

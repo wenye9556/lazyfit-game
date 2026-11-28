@@ -26,6 +26,9 @@
     .screen { position:absolute; inset:0; padding:0 24px; pointer-events:none; }
     .home-controls { top:47%; display:flex; flex-direction:column; gap:10px; }
     .lesson-list { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .lesson-list,.option-row { position:relative; margin-top:10px; }
+    .lesson-list::before,.option-row::before { content:attr(data-label); position:absolute; left:2px; top:-13px; font-size:10px; letter-spacing:1px; color:var(--dim); }
+    .option-row[data-kind="mode"] button[aria-pressed="true"] { background:var(--yellow); border-color:var(--yellow); }
     .lesson-button { padding:10px 4px; min-height:64px; display:flex; flex-direction:column; gap:3px; align-items:center; justify-content:center; font-size:14px; background:rgba(36,40,63,.94); }
     .lesson-button small { color:var(--dim); font-size:11px; }
     .lesson-button[aria-pressed="true"] { border-color:var(--yellow); background:#3b3742; box-shadow:inset 0 -3px var(--yellow); }
@@ -40,7 +43,7 @@
     #training-controls { top:auto; bottom:max(14px,env(safe-area-inset-bottom)); display:grid; grid-template-columns:1fr 1fr 1.35fr; gap:8px; }
     #training-controls button { background:rgba(36,40,63,.94); padding:8px 4px; font-size:14px; }
     #stop { border-color:#8a626f; }
-    #confirm { position:absolute; left:24px; right:24px; bottom:86px; min-height:54px; background:var(--green); color:#151726; border:0; font-weight:800; font-size:18px; }
+    #confirm { position:absolute; left:24px; right:24px; bottom:86px; min-height:54px; background:var(--green)!important; color:#151726!important; border:0; font-weight:800; font-size:18px; opacity:1; box-shadow:0 6px 22px rgba(99,214,164,.18); }
     #pause-overlay { display:flex; flex-direction:column; justify-content:center; gap:12px; background:rgba(15,17,28,.84); padding:0 80px; pointer-events:auto; }
     #pause-overlay h2 { text-align:center; margin:0 0 16px; font-size:38px; }
     #preflight { display:flex; flex-direction:column; justify-content:flex-end; padding-bottom:90px; gap:10px; }
@@ -64,20 +67,20 @@
 </head>
 <body>
   <main id="stage" data-screen="home">
-    <canvas id="game" role="img" aria-label="动起来！懒惰怪：像素健身房、阿辰与懒惰怪"></canvas>
+    <canvas id="game" tabindex="0" role="img" aria-label="动起来！懒惰怪：像素健身房、阿辰与懒惰怪；训练中可用空格暂停"></canvas>
     <div id="ui">
       <section id="home-controls" class="screen home-controls" aria-label="课程与模式设置">
-        <div class="lesson-list" role="group" aria-label="选择课程">
+        <div class="lesson-list" data-label="课程" role="group" aria-label="选择课程">
           <button class="lesson-button" data-lesson="1-1" aria-pressed="true"><span>01 敢动</span><small data-progress="1-1">先动一下</small></button>
           <button class="lesson-button" data-lesson="1-2" aria-pressed="false"><span>02 不用标准</span><small data-progress="1-2">按你的速度</small></button>
           <button class="lesson-button" data-lesson="1-3" aria-pressed="false"><span>03 我也能开始</span><small data-progress="1-3">毕业课</small></button>
         </div>
-        <div class="option-row" role="group" aria-label="输入模式">
+        <div class="option-row" data-kind="mode" data-label="输入" role="group" aria-label="输入模式">
           <button data-mode="guided" aria-pressed="true">自主跟练</button>
           <button data-mode="motion" aria-pressed="false">真实动作</button>
           <button data-mode="finger" aria-pressed="false">安静跟拍</button>
         </div>
-        <div class="option-row" role="group" aria-label="身体活动方式">
+        <div class="option-row" data-label="活动方式" role="group" aria-label="身体活动方式">
           <button data-body="standing" aria-pressed="true">站立</button>
           <button data-body="lowImpact" aria-pressed="false">低冲击</button>
           <button data-body="seated" aria-pressed="false">坐姿</button>
@@ -110,7 +113,7 @@
         <div class="preflight-card">
           <h2 id="preflight-title">开启真实动作</h2>
           <p id="preflight-text">需要手机传感器权限。数据只在本机处理，不上传。</p>
-          <div class="progress" aria-hidden="true"><div id="preflight-progress"></div></div>
+          <div class="progress" id="preflight-progress-track" role="progressbar" aria-label="真实动作校准进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="preflight-progress"></div></div>
           <p id="preflight-detail">手机握在胸前，先站好。</p>
           <div class="preflight-actions">
             <button id="preflight-guided" class="primary wide">改用自主跟练</button>

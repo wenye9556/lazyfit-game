@@ -1,6 +1,7 @@
 // 零依赖浏览器冒烟验收。先启动静态服务器与远程调试 Chrome：
 // chrome.exe --headless=new --remote-debugging-port=9222 --window-size=540,960 http://localhost:4173/
-import { writeFile } from 'node:fs/promises';
+import { writeFile, stat } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 const pages = await (await fetch('http://127.0.0.1:9222/json')).json();
 const page = pages.find((item) => item.type === 'page' && item.url.includes('localhost:4173'));
@@ -69,7 +70,8 @@ async function waitFor(predicateDesc, expression, timeoutMs = 12000) {
     if (await evaluate(expression)) return;
     await wait(150);
   }
-  throw new Error(`等待超时: ${predicateDesc}`);
+  const debug = await evaluate('({screen:document.querySelector("#stage")?.dataset.screen, debug:window.__lz || null, active:document.activeElement?.id})').catch(() => null);
+  throw new Error(`等待超时: ${predicateDesc}; ${JSON.stringify(debug)}`);
 }
 
 // 引导模式完整跑完当前组（组进入 → 自动计数到目标 → setEnd）
@@ -79,6 +81,7 @@ async function completeGuidedSet(expectedSetIndex) {
 }
 
 await cdp('Page.enable');
+await cdp('Page.bringToFront');
 await cdp('Runtime.enable');
 await cdp('Network.enable');
 // 静态服务器无缓存协商头，Chrome 会按 Last-Modified 启发式缓存旧模块——必须禁缓存
@@ -104,6 +107,12 @@ await completeGuidedSet(2);
 await completeGuidedSet(4);
 await assertScreen('report', 8000);
 await shot('final-report');
+const downloadDir = fileURLToPath(new URL('../.screenshots/', import.meta.url));
+await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir });
+await click('#share');
+await wait(650);
+const shareStat = await stat(new URL('../.screenshots/懒惰怪-1-1-训练卡.png', import.meta.url));
+if (shareStat.size < 10000) throw new Error('分享卡 PNG 未正确生成');
 
 await click('#report-home');
 await click('[data-lesson="1-3"]');
@@ -136,12 +145,21 @@ await assertScreen('report');
 const saved = await evaluate('Boolean(localStorage.getItem("lazyfit.memory.v2"))');
 if (!saved) throw new Error('本地训练记忆未保存');
 
+// 键盘长按也可保存部分报告，避免只支持 Pointer。
+await click('#retry');
+await waitFor('键盘停止测试进入第一组', 'window.__lz && window.__lz.phaseType === "set"');
+await evaluate('document.querySelector("#stop").focus()');
+await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await wait(700);
+await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await assertScreen('report');
+
 await cdp('Page.navigate', { url: 'http://localhost:4173/motion-test.html' });
 await wait(700);
 const diagnosticReady = await evaluate('Boolean(document.querySelector("#import") && document.querySelector("#replay"))');
 if (!diagnosticReady) throw new Error('传感器诊断页未完整加载');
 
-const result = { passed: errors.length === 0, errors, checks: ['首页', '真实动作不可用回退', '三课选择', '引导三组到报告', '坐姿引导回退', '手指输入', '暂停与3秒恢复', '按住停止', '本地存档', '传感器诊断页'] };
+const result = { passed: errors.length === 0, errors, checks: ['首页', '真实动作不可用回退', '三课选择', '引导三组到报告', 'PNG分享卡导出', '坐姿引导回退', '手指输入', '暂停与3秒恢复', '按住停止', '键盘无障碍停止', '本地存档', '传感器诊断页'] };
 await writeFile(new URL('../.screenshots/smoke-result.json', import.meta.url), JSON.stringify(result, null, 2));
 console.log(JSON.stringify(result, null, 2));
 socket.close();

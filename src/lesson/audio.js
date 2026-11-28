@@ -1,3 +1,5 @@
+import { nextGridTime } from './audioClock.js';
+
 const CHORDS = [
   [146.83, 174.61, 220.0], [146.83, 174.61, 220.0],
   [116.54, 146.83, 174.61], [130.81, 164.81, 196.0],
@@ -23,6 +25,7 @@ export class LessonAudio {
     this.timer = null;
     this.beatIndex = 0;
     this.nextTime = 0;
+    this.startTime = 0;
     this.available = true;
   }
 
@@ -54,6 +57,7 @@ export class LessonAudio {
       this.noiseBuffer = this.createNoise();
       this.running = true;
       this.nextTime = this.ctx.currentTime + 0.12;
+      this.startTime = this.nextTime;
       this.beatIndex = 0;
       this.timer = setInterval(() => this.schedule(), 25);
       this.schedule();
@@ -92,9 +96,10 @@ export class LessonAudio {
       const chord = CHORDS[bar];
       this.chord(time, chord, 2.35, this.resting ? 0.035 : 0.052, 'sine', this.musicBus);
       if (bar % 2 === 0) this.electricPiano(time + 0.08, chord[1] * 2);
-      if (this.variant >= 2 && beat === 2) this.electricPiano(time + 0.08, chord[2] * 2);
-      if (this.variant >= 3 && beat === 2) this.hat(time + 0.3, 0.012);
     }
+    const chord = CHORDS[bar];
+    if (this.variant >= 2 && beat === 2) this.electricPiano(time + 0.08, chord[2] * 2);
+    if (this.variant >= 3 && beat === 2) this.hat(time + 0.3, 0.012);
     if (!this.resting) this.click(time, beat === 0 ? 1040 : 780, beat === 0 ? 0.022 : 0.012);
     if (this.layers[1] && !this.resting) {
       if (beat === 0 || beat === 2) this.kick(time);
@@ -162,11 +167,8 @@ export class LessonAudio {
   // 量化到最近的半拍网格（design §9.3：每个有效动作一个短音，量化到拍）
   quantizeTime(subdivision = 2) {
     if (!this.ctx) return 0;
-    const beatDur = 60 / this.bpm;
-    const grid = beatDur / subdivision;
     const now = this.ctx.currentTime;
-    const k = Math.max(0, Math.ceil((now + 0.01 - this.nextTime) / grid));
-    return this.nextTime + k * grid;
+    return nextGridTime(now, this.startTime, this.bpm, subdivision);
   }
 
   rep(source = 'measured') {
