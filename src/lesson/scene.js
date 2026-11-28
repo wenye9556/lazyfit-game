@@ -125,6 +125,8 @@ function characters(ctx, state, now, report = false) {
     }
   }
 
+  if (state.repPulse && stage >= 2 && !reduced) lazyY -= 4;
+
   if (phaseType === 'rest' && !reduced) {
     const breath = Math.sin(Math.min(1, session.phaseElapsed / 6000) * Math.PI * 2) * 2.5;
     customerY += breath;
@@ -247,7 +249,7 @@ function center(ctx,state) {
   }
   if(phase?.type==='set' && set) {
     text(ctx,set.label,270,348,34,C.text,'bold');ring(ctx,state,phase);
-    text(ctx,`${session.totalCurrentReps} / ${phase.target}`,270,500,88,C.yellow,'bold');
+    text(ctx,`${session.totalCurrentReps} / ${phase.target}`,270,500,state.repPulse&&!state.reducedMotion?94:88,state.repPulse?C.green:C.yellow,'bold');
     let cue=set.kind==='squat'?'下 —— 上':set.kind==='seated'?'左 —— 右':'左 · 右 · 跟住拍子';
     if(state.mode==='finger') cue=(set.kind==='march'||set.kind==='seated')?'左右交替点击 / A D':'在画面上向下滑';
     if(session.currentAssisted) cue='已改引导计数 · 动作不用停';
@@ -283,7 +285,7 @@ function breathing(ctx,state) {
 // 设计意图（评审记忆点支撑）：信号翻动 → 计数+1 → 怪物跟练，三联因果无需解说
 function waveHud(ctx, state) {
   const ring = state.signalRing;
-  if (!ring || ring.length < 2 || state.screen !== 'playing') return;
+  if (!ring || ring.size < 2 || state.screen !== 'playing') return;
   const x = 40, w = 460, y = 764, h = 56;
   const mid = y + h / 2;
 
@@ -318,18 +320,18 @@ function waveHud(ctx, state) {
   ctx.strokeStyle = '#63D6A4';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  for (let i = 0; i < ring.length; i++) {
-    const px = x + (i / (ring.length - 1)) * w;
-    const py = mid - ring[i].s * scale;
+  for (let i = 0; i < ring.size; i++) {
+    const px = x + (i / (ring.size - 1)) * w;
+    const py = mid - ring.at(i).s * scale;
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
   ctx.stroke();
 
   // 有效动作的闪光标记
-  for (let i = 0; i < ring.length; i++) {
-    if (!ring[i].hit) continue;
-    const px = x + (i / (ring.length - 1)) * w;
+  for (let i = 0; i < ring.size; i++) {
+    if (!ring.at(i).hit) continue;
+    const px = x + (i / (ring.size - 1)) * w;
     ctx.fillStyle = 'rgba(255,209,102,.85)';
     ctx.fillRect(px - 1.5, y + 2, 3, h - 4);
   }
@@ -341,8 +343,8 @@ function bottom(ctx,state) {
   const phase=state.session?.phase;
   let title=phase?.type==='rest'?'站好，慢慢呼吸':phase?.type==='transform'?'转变':'娱乐向运动体验 · 量力而行';
   const compact = state.mode === 'guided' && phase?.type === 'set';
-  const hasWave = state.signalRing && state.signalRing.length > 1 && state.mode === 'motion';
-  text(ctx,title,270,compact?770:(hasWave?836:808),18,C.dim);
+  const hasWave = state.signalRing && state.signalRing.size > 1 && state.mode === 'motion';
+  if (!hasWave) text(ctx,title,270,compact?770:808,18,C.dim);
   text(ctx,'如有疼痛、头晕或气短，请立即停止',270,compact?798:(hasWave?866:840),15,C.dim);
 }
 
@@ -375,7 +377,7 @@ function report(ctx,state,now,forShare=false) {
   text(ctx,`完成 ${r.completedSets}/${r.totalSets} 组 · ${r.mode==='guided'?'不评价节奏':rhythm}`,270,522,16,C.dim);
   wrapped(ctx,`阿辰：“${r.customerLine}”`,270,584,416,28,20,C.text,'bold');
   wrapped(ctx,`教练：“${r.coachLine}”`,270,650,416,26,17,C.dim);
-  if(r.earlyExit) text(ctx,'没有失败。下次可以从这里继续。',270,710,17,C.green);
+  if(r.earlyExit) text(ctx,'没有失败。下次不用补，直接再来。',270,710,17,C.green);
   else if(r.lessonNumber===3) text(ctx,'毕业不是结束，是你能带自己开始。',270,710,17,C.green);
   else text(ctx,`${new Date(r.createdAt).toLocaleDateString('zh-CN')} · 记录只保存在本机`,270,710,15,C.dim);
   text(ctx,'娱乐向运动体验 · 不提供姿势、健康或医疗建议',270,744,11,C.dim);

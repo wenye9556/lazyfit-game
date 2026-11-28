@@ -40,8 +40,9 @@ ES Modules 不能通过双击 `file://` 运行。真实动作在手机上需要 
 
 - `Space`：开始/暂停/进入恢复倒数；
 - `Esc`：暂停；
-- 停止：按住按钮 0.6 秒；
-- 切后台自动冻结，返回后 3-2-1；
+- 停止：鼠标/触摸按住按钮 0.6 秒；键盘聚焦后按住 Enter/Space 同样有效；
+- 切后台自动冻结，返回后 3-2-1；rAF 补帧不会增殖额外主循环；
+- 首页分组标签、焦点管理和校准进度条支持键盘/读屏；
 - 低冲击和坐姿不套用站立传感器阈值。
 
 ## 测试
@@ -50,16 +51,16 @@ ES Modules 不能通过双击 `file://` 运行。真实动作在手机上需要 
 node --test
 ```
 
-当前基线：**39/39 通过**。其中 31 项覆盖当前作品，8 项属于 `legacy/` 冻结原型的历史回归。
+当前基线：**47/47 通过**。其中 39 项覆盖当前作品，8 项属于 `legacy/` 冻结原型的历史回归。
 
-浏览器自动验收需要静态服务器和远程调试 Chrome：
+浏览器自动验收需要静态服务器和远程调试 Chrome（12 项流程）：
 
 ```powershell
 & "C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --remote-debugging-port=9222 --user-data-dir=".screenshots\chrome-profile" --window-size=540,960 "http://localhost:4173/"
 node scripts/browser-smoke.mjs
 ```
 
-脚本输出截图与 `.screenshots/smoke-result.json`。真机清单见 [TESTING.md](TESTING.md)。
+脚本输出截图与 `.screenshots/smoke-result.json`。发布前另运行 `node scripts/release-check.mjs`，检查模块、HTML 资源、远程运行时依赖和交付文档。真机清单见 [TESTING.md](TESTING.md)。
 
 ## 部署
 

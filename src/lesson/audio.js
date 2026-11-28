@@ -1,9 +1,5 @@
-const CHORDS = [
-  [146.83, 174.61, 220.0], [146.83, 174.61, 220.0],
-  [116.54, 146.83, 174.61], [130.81, 164.81, 196.0],
-  [146.83, 174.61, 220.0], [174.61, 220.0, 261.63],
-  [130.81, 164.81, 196.0], [110.0, 138.59, 164.81],
-];
+import { nextGridTime } from './audioClock.js';
+import { CHORDS, MUSIC_SPEC as SPEC, arrangeBeat } from './musicSpec.js';
 
 export class LessonAudio {
   constructor(bpm = 100, { voice = true, muted = false, variant = 1 } = {}) {
@@ -23,6 +19,7 @@ export class LessonAudio {
     this.timer = null;
     this.beatIndex = 0;
     this.nextTime = 0;
+    this.startTime = 0;
     this.available = true;
   }
 
@@ -54,7 +51,9 @@ export class LessonAudio {
       this.noiseBuffer = this.createNoise();
       this.running = true;
       this.nextTime = this.ctx.currentTime + 0.12;
+      this.startTime = this.nextTime;
       this.beatIndex = 0;
+      this.startVinyl();
       this.timer = setInterval(() => this.schedule(), 25);
       this.schedule();
     } catch (error) {
@@ -86,45 +85,55 @@ export class LessonAudio {
   }
 
   scheduleBeat(index, time) {
-    const beat = index % 4;
-    const bar = Math.floor(index / 4) % CHORDS.length;
-    if (beat === 0) {
-      const chord = CHORDS[bar];
-      this.chord(time, chord, 2.35, this.resting ? 0.035 : 0.052, 'sine', this.musicBus);
-      if (bar % 2 === 0) this.electricPiano(time + 0.08, chord[1] * 2);
-      if (this.variant >= 2 && beat === 2) this.electricPiano(time + 0.08, chord[2] * 2);
-      if (this.variant >= 3 && beat === 2) this.hat(time + 0.3, 0.012);
-    }
-    if (!this.resting) this.click(time, beat === 0 ? 1040 : 780, beat === 0 ? 0.022 : 0.012);
-    if (this.layers[1] && !this.resting) {
-      if (beat === 0 || beat === 2) this.kick(time);
-      if (beat === 0) this.bass(time, CHORDS[bar][0] / 2, 0.5);
-      if (beat === 2) this.bass(time, CHORDS[bar][0] * 0.75, 0.38);
-    }
-    if (this.layers[2] && !this.resting) {
-      if (beat === 2) this.snare(time);
-      this.hat(time, beat % 2 ? 0.024 : 0.014);
-    }
-    if (this.layers[3] && beat === 0) {
-      this.chord(time, CHORDS[bar].map((f) => f * 2), 2.35, 0.025, 'triangle', this.musicBus);
+    // 编曲与离线渲染器共用 arrangeBeat（musicSpec.js），禁止两份逻辑分叉
+    const layers = this.layers[3] ? 3 : this.layers[2] ? 2 : this.layers[1] ? 1 : 0;
+    for (const ev of arrangeBeat(index, { resting: this.resting, layers, variant: this.variant })) {
+      const t = time + (ev.delay || 0);
+      if (ev.type === 'pad') this.chord(t, ev.freqs, SPEC.pad.duration, ev.level, ev.kind === 'strings' ? 'triangle' : 'sine', this.musicBus);
+      else if (ev.type === 'ep') this.electricPiano(t, ev.freq);
+      else if (ev.type === 'click') this.click(t, ev.freq, ev.level);
+      else if (ev.type === 'kick') this.kick(t);
+      else if (ev.type === 'bass') this.bass(t, ev.freq, ev.level);
+      else if (ev.type === 'snare') this.snare(t);
+      else if (ev.type === 'hat') this.hat(t, ev.level);
     }
   }
 
   electricPiano(time, frequency) {
     if (!this.ctx) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    // 正弦主体 + 三角波泛音的 lo-fi 电钢（musicSpec SSOT）
+    for (const [type, level, decayScale] of [['sine', SPEC.ep.level, 1], ['triangle', SPEC.ep.overtoneLevel, 0.8]]) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+      osc.type = type;
+      osc.frequency.value = frequency;
+      filter.type = 'lowpass';
+      filter.frequency.value = SPEC.ep.lowpass;
+      const decay = SPEC.ep.decay * decayScale;
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.exponentialRampToValueAtTime(level, time + SPEC.ep.attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + decay);
+      osc.connect(filter).connect(gain).connect(this.musicBus);
+      osc.start(time);
+      osc.stop(time + decay + 0.05);
+    }
+  }
+
+  // 黑胶噪循环垫：lo-fi 灵魂，极低电平持续在场
+  startVinyl() {
+    if (!this.ctx || !this.noiseBuffer || this.vinylSource) return;
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.noiseBuffer;
+    source.loop = true;
     const filter = this.ctx.createBiquadFilter();
-    osc.type = 'triangle';
-    osc.frequency.value = frequency;
-    filter.type = 'lowpass';
-    filter.frequency.value = 1200;
-    gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.exponentialRampToValueAtTime(0.035, time + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.8);
-    osc.connect(filter).connect(gain).connect(this.musicBus);
-    osc.start(time);
-    osc.stop(time + 0.85);
+    filter.type = 'highpass';
+    filter.frequency.value = SPEC.vinyl.highpass;
+    const gain = this.ctx.createGain();
+    gain.gain.value = SPEC.vinyl.level;
+    source.connect(filter).connect(gain).connect(this.musicBus);
+    source.start();
+    this.vinylSource = source;
   }
 
   chord(time, frequencies, duration, level, type, bus = this.musicBus) {
@@ -162,11 +171,8 @@ export class LessonAudio {
   // 量化到最近的半拍网格（design §9.3：每个有效动作一个短音，量化到拍）
   quantizeTime(subdivision = 2) {
     if (!this.ctx) return 0;
-    const beatDur = 60 / this.bpm;
-    const grid = beatDur / subdivision;
     const now = this.ctx.currentTime;
-    const k = Math.max(0, Math.ceil((now + 0.01 - this.nextTime) / grid));
-    return this.nextTime + k * grid;
+    return nextGridTime(now, this.startTime, this.bpm, subdivision);
   }
 
   rep(source = 'measured') {
@@ -197,16 +203,16 @@ export class LessonAudio {
     const osc = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
-    osc.type = 'triangle';
+    osc.type = SPEC.bass.type;
     osc.frequency.value = frequency;
     filter.type = 'lowpass';
-    filter.frequency.value = 500;
+    filter.frequency.value = SPEC.bass.lowpass;
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.exponentialRampToValueAtTime(level * 0.23, time + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.32);
+    gain.gain.exponentialRampToValueAtTime(level * SPEC.bass.levelScale, time + SPEC.bass.attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + SPEC.bass.decay);
     osc.connect(filter).connect(gain).connect(this.musicBus);
     osc.start(time);
-    osc.stop(time + 0.35);
+    osc.stop(time + SPEC.bass.decay + 0.03);
   }
 
   snare(time) {
@@ -299,6 +305,9 @@ export class LessonAudio {
     this.chord(now + 0.6, [146.83, 185, 220], 2.3, 0.075, 'sine', this.sfxBus);
     this.chord(now + 0.65, [293.66, 369.99, 440], 2.2, 0.035, 'triangle', this.sfxBus);
     this.musicBus.gain.setTargetAtTime(0.18, now, 0.2);
+    // 黑胶噪随音乐层一起退出
+    try { this.vinylSource?.stop(now + 0.4); } catch { /* already stopped */ }
+    this.vinylSource = null;
   }
 
   stop() {

@@ -6,6 +6,7 @@ import { drawLesson, renderShareCard } from './scene.js';
 import { LessonInput } from './input.js';
 import { loadMemory, saveReport, saveSettings, memoryIntroLine } from './memory.js';
 import { MotionController } from '../core/motionController.js';
+import { RingBuffer } from '../core/ringBuffer.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -34,6 +35,7 @@ const state = {
   preflight: { step: 'idle', progress: 0 },
   hiddenPaused: false,
   lastCue: '',
+  repPulseStarted: -1000,
 };
 
 let starting = false;
@@ -60,6 +62,11 @@ function setScreen(screen) {
   $('preflight').hidden = screen !== 'preflight';
   $('report-controls').hidden = screen !== 'report';
   updateUI();
+  const focusTarget = screen === 'paused' ? $('resume')
+    : screen === 'report' ? $('next-lesson')
+      : screen === 'preflight' ? $('preflight-guided')
+        : ['playing', 'countdown'].includes(screen) ? canvas : null;
+  if (focusTarget) requestAnimationFrame(() => focusTarget.focus({ preventScroll: true }));
 }
 
 function updateUI() {
@@ -177,6 +184,7 @@ async function startMotionPreflight() {
       }
       $('preflight-detail').textContent = step === 'reps' ? `预备动作 ${Math.min(2, Math.round(progress * 2))} / 2` : '正在读取本机信号';
       $('preflight-progress').style.width = `${Math.round((step === 'reps' ? 50 + progress * 50 : progress * 50))}%`;
+      $('preflight-progress-track').setAttribute('aria-valuenow', String(Math.round(step === 'reps' ? 50 + progress * 50 : progress * 50)));
     },
     onReady() { beginSession(); },
     onRep(event) { handleMotionRep(event); },
@@ -227,6 +235,7 @@ function beginSession() {
       updateUI();
     },
     onRep(reps, target, detail) {
+      state.repPulseStarted = performance.now();
       if (detail.source !== 'guided') {
         state.audio?.rep(detail.source);
         if (navigator.vibrate) navigator.vibrate(10);
@@ -382,8 +391,9 @@ $('motion-setting').addEventListener('click', () => { state.reducedMotion = !sta
 function stopStart(event) {
   if (state.screen !== 'playing') return;
   event.preventDefault();
+  if (state.stopHoldStart) return;
   state.stopHoldStart = performance.now();
-  $('stop').setPointerCapture?.(event.pointerId);
+  if (event.pointerId != null) $('stop').setPointerCapture?.(event.pointerId);
 }
 function stopEnd() {
   if (!state.stopHoldStart) return;
@@ -395,6 +405,12 @@ $('stop').addEventListener('pointerdown', stopStart);
 $('stop').addEventListener('pointerup', stopEnd);
 $('stop').addEventListener('pointercancel', () => { state.stopHoldStart = 0; });
 $('stop').addEventListener('pointerleave', () => { state.stopHoldStart = 0; });
+$('stop').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.code === 'Space') stopStart(event);
+});
+$('stop').addEventListener('keyup', (event) => {
+  if (event.key === 'Enter' || event.code === 'Space') stopEnd();
+});
 
 window.addEventListener('keydown', (event) => {
   if (event.code === 'Space' && !['BUTTON', 'A'].includes(document.activeElement?.tagName)) {
@@ -434,15 +450,11 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
-let last = performance.now();
 let lastFrameAt = performance.now();
-// 真实动作信号波形环形缓冲（design：信号→计数→怪物反应的可视化证据链）
-const signalRing = [];
-const SIGNAL_CAP = 96;
+// 固定容量环形缓冲：真实动作信号波形不分配/不 shift。
+const signalRing = new RingBuffer(96);
 
-function frame(now) {
-  const dt = Math.min(100, Math.max(0, now - last));
-  last = now;
+function frame(now, scheduleNext = true) {
   lastFrameAt = performance.now();
   if (state.screen === 'countdown') {
     const remain = state.countdownUntil - now;
@@ -470,18 +482,18 @@ function frame(now) {
   // 每帧采样一次真实信号（约 60Hz 上限，环形写入）
   if (state.motion?.pipeline && state.screen === 'playing') {
     signalRing.push({ s: state.motion.pipeline.signal, hit: state.motion.lastRepFlash || 0 });
-    if (signalRing.length > SIGNAL_CAP) signalRing.shift();
     if (state.motion.lastRepFlash) state.motion.lastRepFlash = 0;
-  } else if (state.screen !== 'playing' && signalRing.length) {
-    signalRing.length = 0;
+  } else if (state.screen !== 'playing' && signalRing.size) {
+    signalRing.clear();
   }
   drawLesson(ctx, {
     ...state,
+    repPulse: now - state.repPulseStarted < 160,
     signalRing: state.mode === 'motion' ? signalRing : null,
     motionThreshold: state.motion?.pipeline?.threshold || 0,
     stopHoldProgress: state.stopHoldStart ? Math.min(1, (now - state.stopHoldStart) / 600) : 0,
   }, now);
-  requestAnimationFrame(frame);
+  if (scheduleNext) requestAnimationFrame(frame);
 }
 
 state.memoryLine = currentMemoryLine();
@@ -490,23 +502,64 @@ updateUI();
 showStatus('');
 requestAnimationFrame(frame);
 
+// ---- reel 录屏模式（?reel=1）：手指模式自动跟拍完整一课 ----
+// 用途：视频素材录制。这是游戏自身合法的手指模式（报告如实标注"跟拍"），
+// 不是伪造的真实模式计数。真机实测画面永远单独录制，不可用 reel 替代。
+const reelMode = new URLSearchParams(location.search).get('reel') === '1';
+if (reelMode) {
+  let reelDone = new Set();
+  const reelTimer = setInterval(() => {
+    if (state.screen === 'home' && !state.session) {
+      selectMode('finger');
+      startLesson();
+      return;
+    }
+    const session = state.session;
+    if (!session || state.screen !== 'playing') return;
+    const phase = session.phase;
+    if (phase?.type !== 'set') return;
+    // 在每次动作的拍点附近各注入一次跟拍，带 ±40ms 人性化抖动
+    const set = session.currentSet;
+    if (!set) return;
+    const repIndex = Math.floor(session.phaseElapsed / set.repMs);
+    for (let i = 0; i <= repIndex && i < phase.target; i++) {
+      const key = `${state.lesson.id}:${phase.setIndex}:${i}`;
+      const at = i * set.repMs + set.repMs * 0.45 + ((i * 37) % 80) - 40;
+      if (!reelDone.has(key) && session.phaseElapsed >= at) {
+        reelDone.add(key);
+        session.completeRep(undefined, 'finger');
+      }
+    }
+    if (session.finished) {
+      clearInterval(reelTimer);
+    }
+  }, 50);
+}
+
 // rAF 兜底：无头/受限渲染环境 rAF 可能不产帧，游戏主循环会假死。
-// watchdog 发现 100ms 无帧就手动补一帧；正常浏览器下它永远不触发。
+// watchdog 发现 150ms 无帧就补算一帧；补帧不再注册新 rAF，避免慢设备上循环增殖。
 setInterval(() => {
-  if (performance.now() - lastFrameAt > 100) frame(performance.now());
+  if (performance.now() - lastFrameAt > 150) frame(performance.now(), false);
 }, 50);
 
-// 自动化验收只读句柄：browser-smoke 按状态机驱动，不猜秒数
-Object.defineProperty(window, '__lz', {
-  get: () => ({
-    screen: state.screen,
-    phaseType: state.session?.phase?.type || null,
-    setIndex: state.session?.phase?.setIndex ?? null,
-    reps: state.session?.totalCurrentReps ?? 0,
-    completedSets: state.session?.completedSets ?? 0,
-    setResults: state.session?.setResults?.length ?? 0,
-    finished: Boolean(state.session?.finished),
-    mode: state.mode,
-    lessonId: state.lesson.id,
-  }),
-});
+// 自动化验收只读句柄仅暴露给本地/显式 debug；生产环境不泄露内部状态。
+if (['localhost', '127.0.0.1'].includes(location.hostname) || new URLSearchParams(location.search).has('debug')) {
+  Object.defineProperty(window, '__lz', {
+    get: () => ({
+      screen: state.screen,
+      phaseType: state.session?.phase?.type || null,
+      setIndex: state.session?.phase?.setIndex ?? null,
+      reps: state.session?.totalCurrentReps ?? 0,
+      completedSets: state.session?.completedSets ?? 0,
+      setResults: state.session?.setResults?.length ?? 0,
+      finished: Boolean(state.session?.finished),
+      phaseElapsed: state.session?.phaseElapsed ?? 0,
+      paused: Boolean(state.session?.paused),
+      wallAnchor: state.session?.wallAnchor ?? 0,
+      lastFrameAt,
+      visibility: document.visibilityState,
+      mode: state.mode,
+      lessonId: state.lesson.id,
+    }),
+  });
+}

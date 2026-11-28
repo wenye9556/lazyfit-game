@@ -82,6 +82,24 @@ test('暂停不推进时间轴', () => {
   assert.ok(session.phaseElapsed > before);
 });
 
+test('墙钟暂停恢复：后台时长不计入，非单调时间不会倒退锚点', () => {
+  const session = new LessonSession(LESSON_1_1, 'guided');
+  session.start(1000);
+  session.tick(4000);
+  session.tick(5000);
+  assert.equal(session.phase.type, 'set');
+  session.tick(5100);
+  session.pause(5200);
+  session.tick(9000);
+  assert.equal(session.phaseElapsed, 100);
+  session.resume(9600);
+  session.tick(9700);
+  assert.equal(session.phaseElapsed, 300);
+  session.tick(9000);
+  session.tick(9800);
+  assert.equal(session.phaseElapsed, 400);
+});
+
 test('提前停止：记录当前组，报告标记早退', () => {
   const session = new LessonSession(LESSON_1_1, 'finger');
   session.start();
