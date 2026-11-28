@@ -502,6 +502,40 @@ updateUI();
 showStatus('');
 requestAnimationFrame(frame);
 
+// ---- reel 录屏模式（?reel=1）：手指模式自动跟拍完整一课 ----
+// 用途：视频素材录制。这是游戏自身合法的手指模式（报告如实标注"跟拍"），
+// 不是伪造的真实模式计数。真机实测画面永远单独录制，不可用 reel 替代。
+const reelMode = new URLSearchParams(location.search).get('reel') === '1';
+if (reelMode) {
+  let reelDone = new Set();
+  const reelTimer = setInterval(() => {
+    if (state.screen === 'home' && !state.session) {
+      selectMode('finger');
+      startLesson();
+      return;
+    }
+    const session = state.session;
+    if (!session || state.screen !== 'playing') return;
+    const phase = session.phase;
+    if (phase?.type !== 'set') return;
+    // 在每次动作的拍点附近各注入一次跟拍，带 ±40ms 人性化抖动
+    const set = session.currentSet;
+    if (!set) return;
+    const repIndex = Math.floor(session.phaseElapsed / set.repMs);
+    for (let i = 0; i <= repIndex && i < phase.target; i++) {
+      const key = `${state.lesson.id}:${phase.setIndex}:${i}`;
+      const at = i * set.repMs + set.repMs * 0.45 + ((i * 37) % 80) - 40;
+      if (!reelDone.has(key) && session.phaseElapsed >= at) {
+        reelDone.add(key);
+        session.completeRep(undefined, 'finger');
+      }
+    }
+    if (session.finished) {
+      clearInterval(reelTimer);
+    }
+  }, 50);
+}
+
 // rAF 兜底：无头/受限渲染环境 rAF 可能不产帧，游戏主循环会假死。
 // watchdog 发现 150ms 无帧就补算一帧；补帧不再注册新 rAF，避免慢设备上循环增殖。
 setInterval(() => {

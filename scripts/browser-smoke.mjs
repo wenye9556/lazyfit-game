@@ -103,8 +103,15 @@ await click('#start');
 await waitFor('训练进入第一组', 'window.__lz && window.__lz.phaseType === "set"');
 await shot('final-training');
 await completeGuidedSet(0);
+// 投稿证据矩阵：呼吸页、最后一组、转变演出三个关键画面
+await waitFor('进入休息', 'window.__lz && window.__lz.phaseType === "rest"', 20000);
+await shot('final-rest');
 await completeGuidedSet(2);
+await waitFor('进入最后一组', 'window.__lz && window.__lz.phaseType === "set" && window.__lz.setIndex === 4', 20000);
+await shot('final-finalset');
 await completeGuidedSet(4);
+await waitFor('进入转变演出', 'window.__lz && window.__lz.phaseType === "transform"', 15000);
+await shot('final-transform');
 await assertScreen('report', 8000);
 await shot('final-report');
 const downloadDir = fileURLToPath(new URL('../.screenshots/', import.meta.url));
