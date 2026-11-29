@@ -236,6 +236,30 @@
       min-height: 16px;
     }
     .copy-note.ok { color: var(--green); }
+    .wizard-btn {
+      width: 100%;
+      background: var(--yellow);
+      color: #151726;
+      font-weight: 800;
+      font-size: 18px;
+      border: none;
+      margin-bottom: 8px;
+      min-height: 56px;
+    }
+    .wizard-btn:disabled {
+      background: var(--panel);
+      color: var(--dim);
+    }
+    .calib-warn {
+      background: rgba(228,122,134,.14);
+      border: 1px solid rgba(228,122,134,.5);
+      color: #ffb3bb;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      margin-bottom: 10px;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
@@ -245,15 +269,17 @@
     <div class="friend-guide" id="friendGuide">
       <b>朋友，帮忙测 5 分钟 🙏</b>
       <ol>
-        <li>点下面黄色按钮，<b>允许</b>权限</li>
-        <li>跟着大字提示做 4 个小测试（深蹲、踏步、不动、空拳）</li>
+        <li>点黄色按钮<b>走三步</b>（开传感器 → 站好 3 秒 → 慢蹲 2 次）</li>
+        <li>再跟着提示做 4 个小测试（深蹲、踏步、不动、空拳）</li>
         <li>做完点底部的<b>「复制结果发给他」</b>，粘贴到微信就完成啦</li>
       </ol>
       <div class="tiny">手机握在胸前做动作；数据不出这台手机；随时可停。手腕/膝盖不舒服就别做，直接告诉邀请人。</div>
     </div>
 
-    <button id="enable">开启传感器</button>
+    <button id="wizard" class="wizard-btn">第 1 步 · 开启传感器</button>
+    <button id="enable" style="display:none">开启传感器</button>
     <div id="status" class="status">传感器未开启。需要 HTTPS，建议部署到 GitHub Pages 后用手机打开。</div>
+    <div id="calibWarn" class="calib-warn" hidden>⚠️ 还没完成校准——现在计数会偏少，先点上面黄色按钮走两步校准</div>
     <p class="sub">动起来！懒惰怪 · 共享检测管线（与游戏同源）· 重力冻结 · 分裂守卫<br />合成物理验证 11/11 已过；本页做真机验收。</p>
 
     <div class="tabs">
@@ -577,6 +603,24 @@
 
       const events = pipeline.feed(ax, ay, az, now);
 
+      // 自动兜底：用户跳过校准时，信号持续平稳 1.2s 以上就静默冻结重力。
+      // 不冻结 = 运动能量污染零点（真机已验证：16 次深蹲只数出 10 次的主因）。
+      //  Wizard 仍然是主路径；这只是不让"跳过校准"变成"数据全废"。
+      if (!pipeline.gravityFrozen && app.calibPhase === 'idle') {
+        const quiet = Math.abs(pipeline.signal) < Math.max(0.3, pipeline.threshold * 0.4);
+        if (quiet) {
+          if (!app.quietSince) app.quietSince = now;
+          if (now - app.quietSince > 1200 && now - (app.motionStartedAt || 0) > 2000) {
+            pipeline.freezeGravity();
+            app.autoFrozen = true;
+            setStatus('已自动冻结重力（信号平稳）。建议仍走一遍黄色按钮校准，计数更准。');
+            updateWizard();
+          }
+        } else {
+          app.quietSince = 0;
+        }
+      }
+
       if (app.recording) {
         app.record.push([Math.round(now), ax, ay, az]);
         if (app.record.length >= 6000) {
@@ -724,6 +768,7 @@
         const q = rateStillQuality(0, samples.length);
         app.stillQuality = q;
         setStatus(q.emoji + ' ' + q.advice, 'warn');
+        updateWizard();
         updateMetrics();
         return;
       }
@@ -747,6 +792,7 @@
         + '（' + quality.advice + '）',
         quality.level === 'great' ? 'good' : quality.level === 'ok' ? '' : 'warn',
       );
+      updateWizard();
       updateMetrics();
       drawGraph();
     }
@@ -773,18 +819,59 @@
       app.calibPhase = 'idle';
       if (app.calibReps.length < 3) {
         setStatus('有效动作不足 3 次，请重试或降低阈值。', 'warn');
+        updateWizard();
         return;
       }
       pipeline.baseline = median(app.calibReps);
       pipeline.threshold = Math.max(3 * pipeline.noiseMad, pipeline.baseline * 0.35, 0.3);
+      app.repCalibrated = true;
       $('threshold').value = String(pipeline.threshold);
       $('thresholdLabel').textContent = pipeline.threshold.toFixed(2);
       setStatus(
         '动作校准完成：基线 ' + pipeline.baseline.toFixed(2)
-        + '，阈值 ' + pipeline.threshold.toFixed(2),
+        + '，阈值 ' + pipeline.threshold.toFixed(2) + '。开始正式测试吧！',
         'good',
       );
+      updateWizard();
       updateMetrics();
+    }
+
+    // ---------- 校准向导：把校准变成必经流程，而非可跳过的隐藏步骤 ----------
+    // 状态机：enable → still → reps → done
+    // 只要向导没走完，页面顶部持续挂未校准警告（计数不可信）
+    function wizardStep() {
+      if (!app.running) return 'enable';
+      if (!pipeline.gravityFrozen) return 'still';
+      if (!app.repCalibrated) return 'reps';
+      return 'done';
+    }
+
+    function updateWizard() {
+      const step = wizardStep();
+      const button = $('wizard');
+      const labels = {
+        enable: '第 1 步 · 开启传感器',
+        still: '第 2 步 · 站好别动 3 秒',
+        reps: '第 3 步 · 慢慢深蹲 3 次',
+        done: '✅ 校准完成，开始测试吧',
+      };
+      button.textContent = labels[step];
+      button.disabled = step === 'done';
+      // 未走完向导时警告横幅常显；走完即撤
+      $('calibWarn').hidden = step === 'done' || step === 'enable';
+      if (step === 'enable') $('calibWarn').hidden = true;
+    }
+
+    function wizardAction() {
+      const step = wizardStep();
+      if (step === 'enable') enableSensor();
+      else if (step === 'still') {
+        if (app.calibPhase !== 'still') startStillCalibration();
+      } else if (step === 'reps') {
+        // 动作校准以深蹲为参考动作（覆盖首发实测的主动作）
+        if (pipeline.modeKey !== 'squat') setMode('squat');
+        if (app.calibPhase !== 'reps') startRepCalibration();
+      }
     }
 
     async function enableSensor() {
@@ -797,7 +884,7 @@
         if (typeof DeviceMotionEvent.requestPermission === 'function') {
           const permission = await DeviceMotionEvent.requestPermission();
           if (permission !== 'granted') {
-            setStatus('权限被拒绝。请到浏览器设置里允许"运动与方向访问"，然后刷新。', 'warn');
+            setStatus('权限被拒绝。请到浏览器设置里允许“运动与方向访问”，然后刷新。', 'warn');
             return;
           }
         }
@@ -805,9 +892,11 @@
         window.addEventListener('devicemotion', onMotion);
         app.running = true;
         app.rateStart = performance.now();
+        app.motionStartedAt = performance.now();
         $('enable').textContent = '传感器已开启';
         $('enable').disabled = true;
-        setStatus('传感器已开启。先静止校准 3 秒，再做动作校准 3 次。', 'good');
+        setStatus('传感器已开启。点黄色按钮：站好别动 3 秒。', 'good');
+        updateWizard();
       } catch (error) {
         setStatus('开启失败：' + error.message, 'warn');
       }
@@ -920,6 +1009,12 @@
       const baseline = any?.baseline || pipeline.baseline;
       const qualityTag = app.stillQuality ? `（${app.stillQuality.label}）` : '';
       lines.push(`采样率 ${sampleRate || '?'}Hz · 噪声 ${noise ? noise.toFixed(2) : '?'}${qualityTag} · 基线 ${baseline ? baseline.toFixed(1) : '?'}`);
+      // 校准状态是数据可信度的前提，必须写进报告——未校准的计数只能参考
+      if (!app.repCalibrated) {
+        lines.push(app.autoFrozen
+          ? '⚠️ 未做完整校准（重力自动冻结），计数仅供参考'
+          : '⚠️ 未校准，计数不可信，请重新测试');
+      }
       lines.push(`自动判定 ${pass}/${total} 项通过`);
       lines.push('—— 发回给邀请人即可，谢谢！');
       return lines.join('\n');
@@ -1145,6 +1240,8 @@
     });
 
     $('enable').addEventListener('click', enableSensor);
+    $('wizard').addEventListener('click', wizardAction);
+    updateWizard();
     $('calibStill').addEventListener('click', startStillCalibration);
     $('calibRep').addEventListener('click', startRepCalibration);
     $('record').addEventListener('click', toggleRecord);
