@@ -205,15 +205,56 @@
       font-size: 12px;
       line-height: 1.6;
     }
+    .friend-guide {
+      background: linear-gradient(135deg, rgba(255,209,102,.14), rgba(99,214,164,.08));
+      border: 1px solid rgba(255,209,102,.45);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .friend-guide b { color: var(--yellow); font-size: 16px; }
+    .friend-guide ol { margin: 8px 0 6px; padding-left: 20px; }
+    .friend-guide li { margin: 4px 0; }
+    .friend-guide .tiny { color: var(--dim); font-size: 12px; margin-top: 6px; }
+    .copy-summary {
+      width: 100%;
+      background: var(--green);
+      color: #151726;
+      border: none;
+      font-weight: 800;
+      font-size: 18px;
+      min-height: 54px;
+      margin-top: 14px;
+    }
+    .copy-note {
+      text-align: center;
+      color: var(--dim);
+      font-size: 12px;
+      margin: 6px 0 4px;
+      min-height: 16px;
+    }
+    .copy-note.ok { color: var(--green); }
   </style>
 </head>
 <body>
   <main>
     <h1>传感器测试 v3</h1>
-    <p class="sub">动起来！懒惰怪 · 共享检测管线（与游戏同源）· 重力冻结 · 分裂守卫<br />合成物理验证 11/11 已过；本页做真机验收。</p>
+
+    <div class="friend-guide" id="friendGuide">
+      <b>朋友，帮忙测 5 分钟 🙏</b>
+      <ol>
+        <li>点下面黄色按钮，<b>允许</b>权限</li>
+        <li>跟着大字提示做 4 个小测试（深蹲、踏步、不动、空拳）</li>
+        <li>做完点底部的<b>「复制结果发给他」</b>，粘贴到微信就完成啦</li>
+      </ol>
+      <div class="tiny">手机握在胸前做动作；数据不出这台手机；随时可停。手腕/膝盖不舒服就别做，直接告诉邀请人。</div>
+    </div>
 
     <button id="enable">开启传感器</button>
     <div id="status" class="status">传感器未开启。需要 HTTPS，建议部署到 GitHub Pages 后用手机打开。</div>
+    <p class="sub">动起来！懒惰怪 · 共享检测管线（与游戏同源）· 重力冻结 · 分裂守卫<br />合成物理验证 11/11 已过；本页做真机验收。</p>
 
     <div class="tabs">
       <button data-mode="squat" class="active">深蹲</button>
@@ -273,8 +314,11 @@
       <label><input type="checkbox" id="injDrop" /> 随机丢样本 15%</label>
     </div>
 
+    <button id="copySummary" class="copy-summary">复制结果发给他</button>
+    <div class="copy-note" id="copyNote">做完测试后点这里，结果会复制成一段话，直接粘贴到微信</div>
+
     <div class="verdict">
-      <h2>验收面板</h2>
+      <h2>验收面板（开发者）</h2>
       <div class="row"><span>静止 30 秒 · 误计 0</span><span class="v pending" id="vStill">待测</span></div>
       <div class="row"><span>深蹲 10 次 · 计数 9–10</span><span class="v pending" id="vSquat">待测</span></div>
       <div class="row"><span>深蹲慢速 · 无双计</span><span class="v pending" id="vSlow">待测</span></div>
@@ -282,6 +326,10 @@
       <div class="row"><span>打拳干扰 · 误计 0</span><span class="v pending" id="vPunch">待测</span></div>
       <div class="row"><span>回放扰动 · 计数不变</span><span class="v pending" id="vRobust">待测</span></div>
       <div class="note">每完成一项测试，点对应行手动标记通过/失败（再次点击切换）。面板状态会随 JSON 一起存档。</div>
+      <div class="actions" style="margin-top:10px">
+        <button id="copyJson">复制完整 JSON</button>
+        <button id="download2">下载 JSON 文件</button>
+      </div>
     </div>
 
     <div class="checklist">
@@ -359,6 +407,9 @@
       recordGaps: [],
       hiddenAt: 0,
       verdicts: {}, // key -> true/false
+      // 各模式结果记忆：切 Tab 清零当前计数，但已完成的结果留下，供一键汇总
+      modeResults: {}, // modeKey -> { count, falseCount, rejected, reps, elapsedMs, sampleRate, noiseMad, baseline, threshold, at }
+      modeStartedAt: 0,
       lastGraph: 0,
       replaying: false,
     };
@@ -385,7 +436,30 @@
       };
     }
 
+    // 每次计数变化时同步进 modeResults（切 Tab 也不丢历史结果）
+    function snapshotModeResult() {
+      const key = pipeline.modeKey;
+      const hasData = app.count > 0 || app.falseCount > 0 || app.reps.length > 0;
+      if (!hasData) return;
+      app.modeResults[key] = {
+        count: app.count,
+        falseCount: app.falseCount,
+        rejected: app.rejected,
+        reps: app.reps.length,
+        elapsedMs: app.modeStartedAt ? performance.now() - app.modeStartedAt : 0,
+        sampleRate: app.sampleRate,
+        noiseMad: pipeline.noiseMad,
+        baseline: pipeline.baseline,
+        threshold: pipeline.threshold,
+        avgConfidence: app.reps.length
+          ? app.reps.reduce((sum, rep) => sum + rep.confidence, 0) / app.reps.length
+          : null,
+        at: new Date().toISOString(),
+      };
+    }
+
     function setMode(mode) {
+      snapshotModeResult(); // 切走前保存当前模式的成果
       pipeline.setMode(mode);
       pipeline.unfreezeGravity();
       app.count = 0;
@@ -395,6 +469,7 @@
       app.calibPhase = 'idle';
       app.calibStill = [];
       app.calibReps = [];
+      app.modeStartedAt = performance.now();
       history.clear();
       $('threshold').value = String(pipeline.threshold);
       $('thresholdLabel').textContent = pipeline.threshold.toFixed(2);
@@ -453,8 +528,10 @@
 
     function handleEvents(events) {
       if (!events.length) return;
+      let counted = false;
       for (const ev of events) {
         if (ev.type === 'rep') {
+          counted = true;
           if (isFalseMode()) {
             app.falseCount += 1;
           } else if (app.calibPhase === 'reps') {
@@ -469,6 +546,7 @@
           app.rejected += 1;
         }
       }
+      if (counted) snapshotModeResult();
       updateCount();
       updateMetrics();
     }
@@ -715,6 +793,8 @@
           falseCount: app.falseCount,
           rejected: app.rejected,
           verdicts: app.verdicts,
+          modeResults: app.modeResults,
+          summary: buildSummary(),
           sampleLayout: '[t, ax, ay, az] 含重力三轴 m/s²',
           gaps: app.recordGaps,
           userAgent: navigator.userAgent,
@@ -741,6 +821,101 @@
       a.remove();
       URL.revokeObjectURL(url);
       setStatus('JSON 已下载。把它拷回电脑存档。', 'good');
+    }
+
+    // ---------- 朋友一键汇总 ----------
+    // 自动判定（无需朋友懂规则）：
+    //   静止 误计 0 通过；深蹲 9–10 通过；踏步 18–20 通过；打拳 误计 0 通过
+    //   做了但没达标 → 失败；没做 → 未测
+    const AUTO_RULES = {
+      still: { label: '静止30秒', test: (r) => r.falseCount === 0 && r.elapsedMs > 15000, text: (r) => `误计${r.falseCount}` },
+      squat: { label: '深蹲10次', test: (r) => r.count >= 9 && r.count <= 10, text: (r) => `数到${r.count}` },
+      march: { label: '踏步20步', test: (r) => r.count >= 18 && r.count <= 20, text: (r) => `数到${r.count}` },
+      punch: { label: '打拳干扰', test: (r) => r.falseCount === 0 && r.elapsedMs > 5000, text: (r) => `误计${r.falseCount}` },
+    };
+
+    function deviceLine() {
+      const ua = navigator.userAgent;
+      const android = ua.match(/Android ([\d.]+)/);
+      const iphone = ua.match(/iPhone OS ([\d_]+)/);
+      if (android) return `Android ${android[1]}`;
+      if (iphone) return `iOS ${iphone[1].replace(/_/g, '.')}`;
+      if (/Windows/.test(ua)) return 'Windows PC';
+      if (/Mac/.test(ua)) return 'Mac';
+      return '未知设备';
+    }
+
+    function buildSummary() {
+      snapshotModeResult();
+      const lines = [`【懒惰怪·传感器测试】${deviceLine()}`];
+      let pass = 0;
+      let total = 0;
+      for (const [key, rule] of Object.entries(AUTO_RULES)) {
+        total += 1;
+        const r = app.modeResults[key];
+        if (!r) {
+          lines.push(`${rule.label}：未测`);
+          continue;
+        }
+        const ok = rule.test(r);
+        if (ok) pass += 1;
+        lines.push(`${rule.label}：${rule.text(r)} ${ok ? '✅' : '❌'}`);
+      }
+      const any = app.modeResults.squat || app.modeResults.march || app.modeResults.still;
+      const sampleRate = any?.sampleRate || app.sampleRate;
+      const noise = any?.noiseMad || pipeline.noiseMad;
+      const baseline = any?.baseline || pipeline.baseline;
+      lines.push(`采样率 ${sampleRate || '?'}Hz · 噪声 ${noise ? noise.toFixed(2) : '?'} · 基线 ${baseline ? baseline.toFixed(1) : '?'}`);
+      lines.push(`自动判定 ${pass}/${total} 项通过`);
+      lines.push('—— 发回给邀请人即可，谢谢！');
+      return lines.join('\n');
+    }
+
+    async function copyText(text) {
+      // 优先 clipboard API；失败回退 execCommand（老 Safari/部分安卓浏览器）
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        try {
+          const textarea = document.createElement('textarea');
+          textarea.value = text;
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          document.body.appendChild(textarea);
+          textarea.focus();
+          textarea.select();
+          const ok = document.execCommand('copy');
+          textarea.remove();
+          return ok;
+        } catch {
+          return false;
+        }
+      }
+    }
+
+    async function copySummary() {
+      const done = Object.keys(app.modeResults).length + (app.count > 0 || app.falseCount > 0 ? 1 : 0);
+      if (done === 0) {
+        $('copyNote').textContent = '还没做测试——先点最上面黄色按钮，跟着提示做几个动作';
+        $('copyNote').className = 'copy-note';
+        return;
+      }
+      const ok = await copyText(buildSummary());
+      $('copyNote').textContent = ok
+        ? '✅ 已复制！打开微信粘贴发给邀请人就行'
+        : '复制失败——请截屏本页发给邀请人，效果一样';
+      $('copyNote').className = 'copy-note' + (ok ? ' ok' : '');
+      if (ok) setStatus('结果摘要已复制到剪贴板。', 'good');
+    }
+
+    async function copyJson() {
+      if (app.record.length === 0) {
+        setStatus('还没有录制样本。先点"开始录制"再停。', 'warn');
+        return;
+      }
+      const ok = await copyText(JSON.stringify(buildPayload()));
+      setStatus(ok ? '完整 JSON 已复制（含原始样本）。' : '复制失败，改用"下载 JSON 文件"。', ok ? 'good' : 'warn');
     }
 
     // 扰动注入：降采样 / 时间戳抖动 / 随机丢样本
@@ -920,6 +1095,9 @@
     $('calibRep').addEventListener('click', startRepCalibration);
     $('record').addEventListener('click', toggleRecord);
     $('download').addEventListener('click', downloadRecord);
+    $('copySummary').addEventListener('click', copySummary);
+    $('copyJson').addEventListener('click', copyJson);
+    $('download2').addEventListener('click', downloadRecord);
     $('replay').addEventListener('click', replayRecord);
     $('import').addEventListener('click', () => $('importFile').click());
     $('importFile').addEventListener('change', importRecordFile);
