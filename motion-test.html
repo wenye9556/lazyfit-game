@@ -497,7 +497,12 @@
     }
 
     function updateMetrics() {
-      $('noise').textContent = pipeline.noiseMad ? pipeline.noiseMad.toFixed(3) : '--';
+      // 噪声读数带质量徽章，持久可见（不再一闪而过）
+      if (pipeline.noiseMad && app.stillQuality) {
+        $('noise').textContent = pipeline.noiseMad.toFixed(3) + ' ' + app.stillQuality.emoji;
+      } else {
+        $('noise').textContent = pipeline.noiseMad ? pipeline.noiseMad.toFixed(3) : '--';
+      }
       $('baseline').textContent = pipeline.baseline ? pipeline.baseline.toFixed(2) : '--';
       $('frozen').textContent = pipeline.gravityFrozen ? '是' : '否';
 
@@ -583,7 +588,12 @@
 
       if (app.calibPhase === 'still') {
         app.calibStill.push(pipeline.signal);
-        if (now - app.calibStart >= 3000) finishStillCalibration();
+        // 过程反馈：倒计时 + 样本数，让朋友知道"正在测，别动"
+        const elapsed = now - app.calibStart;
+        const remain = Math.max(0, Math.ceil((3000 - elapsed) / 1000));
+        const dots = '·'.repeat(Math.min(3, app.calibStill.length % 4));
+        setStatus(`静止校准中${dots} 别动，还剩 ${remain} 秒（已采 ${app.calibStill.length} 个样本）`);
+        if (elapsed >= 3000) finishStillCalibration();
       } else {
         handleEvents(events);
       }
@@ -678,24 +688,64 @@
       setStatus('静止校准：站好，手机握稳，别动 3 秒。');
     }
 
+    // 静止校准质量三态（依据合成验证与真机噪声分布的经验区间）：
+    //   优秀 < 0.12：典型稳握手机，检测余量充足
+    //   合格 0.12–0.3：可以用，但握法/手机噪声偏高，建议手肘支撑再校一次更稳
+    //   差 > 0.3 或样本不足：地基不牢，深蹲会被噪声淹没，必须重来
+    function rateStillQuality(noiseMad, sampleCount) {
+      if (sampleCount < 10) {
+        return {
+          level: 'fail', emoji: '🔴', label: '校准失败',
+          advice: '只采到 ' + sampleCount + ' 个样本，传感器可能没工作。请换 Chrome/Safari 重试。',
+        };
+      }
+      if (noiseMad < 0.12) {
+        return {
+          level: 'great', emoji: '🟢', label: '校准优秀',
+          advice: '信号很干净，可以直接开始测试。',
+        };
+      }
+      if (noiseMad < 0.3) {
+        return {
+          level: 'ok', emoji: '🟡', label: '校准合格',
+          advice: '能用，但噪声偏高。如果深蹲数不准，手肘撑在桌上重新校准会更稳。',
+        };
+      }
+      return {
+        level: 'fail', emoji: '🔴', label: '校准不合格',
+        advice: '静止噪声太大（' + noiseMad.toFixed(2) + '），深蹲信号会被淹没。请把手机放在平稳处握稳，或手肘支撑身体，重新校准。',
+      };
+    }
+
     function finishStillCalibration() {
       const samples = app.calibStill;
       app.calibPhase = 'idle';
       if (samples.length < 10) {
-        setStatus('静止样本太少，请重试。', 'warn');
+        const q = rateStillQuality(0, samples.length);
+        app.stillQuality = q;
+        setStatus(q.emoji + ' ' + q.advice, 'warn');
+        updateMetrics();
         return;
       }
       const center = median(samples);
       const deviations = samples.map((v) => Math.abs(v - center));
       pipeline.noiseMad = median(deviations);
       pipeline.threshold = Math.max(3 * pipeline.noiseMad, 0.5);
-      pipeline.freezeGravity();
+
+      const quality = rateStillQuality(pipeline.noiseMad, samples.length);
+      app.stillQuality = quality;
+
+      // 只有合格以上才冻结重力——不合格时冻结了也是错误的地基
+      if (quality.level !== 'fail') {
+        pipeline.freezeGravity();
+      }
+
       $('threshold').value = String(pipeline.threshold);
       $('thresholdLabel').textContent = pipeline.threshold.toFixed(2);
       setStatus(
-        '静止校准完成：噪声 ' + pipeline.noiseMad.toFixed(3)
-        + '，阈值 ' + pipeline.threshold.toFixed(2) + '，重力已冻结。',
-        'good',
+        quality.emoji + ' ' + quality.label + '：噪声 ' + pipeline.noiseMad.toFixed(3)
+        + '（' + quality.advice + '）',
+        quality.level === 'great' ? 'good' : quality.level === 'ok' ? '' : 'warn',
       );
       updateMetrics();
       drawGraph();
@@ -707,7 +757,10 @@
         return;
       }
       if (!pipeline.gravityFrozen) {
-        setStatus('先做静止校准冻结重力。', 'warn');
+        const hint = app.stillQuality?.level === 'fail'
+          ? '静止校准不合格时不能继续——请握稳手机重新做静止校准。'
+          : '先做静止校准冻结重力。';
+        setStatus(hint, 'warn');
         return;
       }
       app.calibPhase = 'reps';
@@ -865,7 +918,8 @@
       const sampleRate = any?.sampleRate || app.sampleRate;
       const noise = any?.noiseMad || pipeline.noiseMad;
       const baseline = any?.baseline || pipeline.baseline;
-      lines.push(`采样率 ${sampleRate || '?'}Hz · 噪声 ${noise ? noise.toFixed(2) : '?'} · 基线 ${baseline ? baseline.toFixed(1) : '?'}`);
+      const qualityTag = app.stillQuality ? `（${app.stillQuality.label}）` : '';
+      lines.push(`采样率 ${sampleRate || '?'}Hz · 噪声 ${noise ? noise.toFixed(2) : '?'}${qualityTag} · 基线 ${baseline ? baseline.toFixed(1) : '?'}`);
       lines.push(`自动判定 ${pass}/${total} 项通过`);
       lines.push('—— 发回给邀请人即可，谢谢！');
       return lines.join('\n');
