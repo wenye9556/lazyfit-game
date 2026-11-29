@@ -1,4 +1,4 @@
-const REST_1 = { type: 'rest', id: 'rest-1', ms: 6000, inhaleMs: 2000, exhaleMs: 4000 };
+﻿const REST_1 = { type: 'rest', id: 'rest-1', ms: 6000, inhaleMs: 2000, exhaleMs: 4000 };
 const REST_2 = { type: 'rest', id: 'rest-2', ms: 6000, inhaleMs: 2000, exhaleMs: 4000 };
 
 function lesson(config) {
@@ -67,7 +67,7 @@ export const LESSONS = [
 ];
 
 export const LESSON_1_1 = LESSONS[0];
-export const MODE_LABELS = { guided: '自主跟练', finger: '安静跟拍', motion: '真实动作' };
+export const MODE_LABELS = { guided: '自主跟练', finger: '安静跟拍', motion: '真实动作·实验' };
 export const BODY_MODE_LABELS = { standing: '站立', lowImpact: '低冲击', seated: '坐姿' };
 
 export function getLesson(id) {

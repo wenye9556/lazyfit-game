@@ -217,6 +217,11 @@ function home(ctx,state,now) {
   text(ctx,'动起来！懒惰怪',270,82,43,C.text,'bold');
   text(ctx,`第 ${state.lesson.number} 课 · ${state.lesson.title}  /  《${state.lesson.trackTitle}》`,270,124,20,C.yellow,'bold');
   characters(ctx,state,now);
+  // 毕业彩蛋：三课全完成后，首页的阿辰身边站着戴头带的它
+  if (state.graduated) {
+    text(ctx,'🎓 你和它，都毕业了',270,150,19,C.green,'bold');
+    text(ctx,'它已经不用谁带了——就像你一样。',270,316,14,C.dim);
+  }
   wrapped(ctx,`阿辰：“${state.lesson.introCustomer}”`,270,334,470,26,18,C.dim);
   wrapped(ctx,`教练：“${state.lesson.introCoach}”`,270,368,470,26,18,C.text);
   if(state.memoryLine) wrapped(ctx,state.memoryLine,270,416,470,22,15,C.green);
