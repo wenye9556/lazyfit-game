@@ -19,6 +19,7 @@ const state = {
   screen: 'home',
   mode: 'guided',
   bodyMode: 'standing',
+  graduated: false,
   lesson: getLessonVariant(LESSONS[0]),
   session: null,
   report: null,
@@ -81,6 +82,8 @@ function updateUI() {
     button.setAttribute('aria-pressed', String(button.dataset.body === state.bodyMode));
   });
   const progress = loadMemory().completed;
+  // 毕业判定：三课全部完成
+  state.graduated = ['1-1', '1-2', '1-3'].every((id) => progress[id]);
   document.querySelectorAll('[data-progress]').forEach((element) => {
     if (progress[element.dataset.progress]) element.innerHTML = '<span class="done">✓ 已完成</span>';
   });
@@ -95,9 +98,9 @@ function updateUI() {
   $('motion-setting').textContent = `动效：${state.reducedMotion ? '减弱' : '标准'}`;
   $('next-lesson').textContent = getNextLesson(state.lesson.id) && !state.report?.earlyExit ? '下一课' : '回首页';
   const captions = {
-    guided: '跟着引导做，每组可点“完成本组”自我记录',
-    motion: state.bodyMode === 'standing' ? '深蹲与踏步计数；识别不清会自动改引导并标记' : '低冲击/坐姿使用自主跟练，不声称实测',
-    finger: '深蹲下滑；踏步左右点击或 A / D；只记录跟拍',
+    guided: '听着节拍真的做动作，做完点“完成本组”。没传感器也能玩',
+    motion: state.bodyMode === 'standing' ? '实验功能：深蹲与踏步计数可能有误差；识别不清会自动改引导并标记' : '低冲击/坐姿使用自主跟练，不声称实测',
+    finger: '手指跟节奏点屏幕（深蹲下滑、踏步左右点）。是"跟拍"成绩，不算训练',
   };
   $('mode-caption').textContent = captions[state.mode];
 }
@@ -168,8 +171,8 @@ async function startLesson() {
 async function startMotionPreflight() {
   setScreen('preflight');
   state.preflight = { step: 'permission', progress: 0 };
-  $('preflight-title').textContent = '开启真实动作';
-  $('preflight-text').textContent = '需要运动传感器权限。数据只在本机处理，不上传。';
+  $('preflight-title').textContent = '开启真实动作（实验）';
+  $('preflight-text').textContent = '需要运动传感器权限。数据只在本机处理，不上传。计数可能有误差，识别不清会自动改引导并标记。';
   $('preflight-detail').textContent = '手机握在胸前；建议挂绳。疼痛或不适时立即停止。';
   $('preflight-progress').style.width = '0%';
   const motion = new MotionController({
