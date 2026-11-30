@@ -3,7 +3,7 @@
 // 正确做法：核心壳预缓存 + 首次访问过的运行时资源全部进缓存——
 // 玩家第一次打开后，断网也能完整玩三课；这正是"一分钟健身"该有的可靠感。
 // 版本号只需在大改缓存策略时递增。
-const VERSION = 'lazyfit-v3.0';
+const VERSION = 'lazyfit-v3.1';
 const CORE = [
   './',
   './index.html',
@@ -36,16 +36,21 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(request).then((cached) => {
+      // stale-while-revalidate：缓存命中也照样发起网络请求回填——
+      // 玩家永远秒开，新版本最迟第二次访问生效。waitUntil 保活后台回填，
+      // 否则 SW 可能在响应返回后休眠、回填被杀死（首版踩坑点）。
       const fetched = fetch(request).then((response) => {
-        // 成功的同源响应进缓存（含 ES modules、图标、诊断页）
         if (response.ok) {
           const copy = response.clone();
           caches.open(VERSION).then((cache) => cache.put(request, copy));
         }
         return response;
       }).catch(() => cached);
-      // 缓存优先（秒开），未命中走网络并回填；双无则 rejected promise → 浏览器默认错误
-      return cached || fetched;
+      if (cached) {
+        event.waitUntil(fetched.catch(() => {}));
+        return cached;
+      }
+      return fetched;
     }),
   );
 });
