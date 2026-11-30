@@ -1,0 +1,17 @@
+{
+  "name": "动起来！懒惰怪",
+  "short_name": "懒惰怪",
+  "description": "一分钟低冲击训练，带懒惰怪一起动起来。没有失败，随时可停。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#151726",
+  "theme_color": "#151726",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

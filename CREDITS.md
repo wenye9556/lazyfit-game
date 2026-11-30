@@ -17,9 +17,10 @@
 
 | 素材 | 来源 | 状态 |
 |---|---|---|
-| 阿辰、教练、懒惰怪像素矩阵 | `src/lesson/sprites.js`、`src/render/pixel.js` | 原创代码绘制 |
-| 暖灯健身房、动画、课程封面 | `src/lesson/scene.js` Canvas 2D | 原创代码绘制 |
+| 阿辰、教练、懒惰怪像素矩阵（含 v3 程序化眼睛/欢呼变体） | `src/lesson/sprites.js`、`src/render/pixel.js` | 原创代码绘制 |
+| 暖灯健身房、吊灯、粒子、动画、课程封面 | `src/lesson/scene.js`、`src/render/particles.js` Canvas 2D | 原创代码绘制 |
 | 1080×1920 分享卡 | `renderShareCard()` 本地生成 | 原创代码绘制 |
+| PWA 图标（戴头带懒惰怪） | `scripts/build-icons.mjs` 零依赖 PNG 编码生成 | 原创代码绘制 |
 | 字体 | PingFang SC / Microsoft YaHei / system-ui | 系统字体，无嵌入文件 |
 
 ## 代码

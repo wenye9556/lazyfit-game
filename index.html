@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#151726" />
   <meta name="description" content="一分钟低冲击训练，带懒惰怪一起动起来。真实动作、自主跟练与安静跟拍共享三课故事。" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>动起来！懒惰怪</title>
   <style>
     :root { --bg:#0f111c; --panel:#24283f; --text:#fff4de; --dim:#b8bdd3; --yellow:#ffd166; --green:#63d6a4; --line:#373c57; --red:#e47a86; }
@@ -86,6 +91,7 @@
           <button data-body="seated" aria-pressed="false">坐姿</button>
         </div>
         <div id="mode-caption" class="mode-caption">听着节拍真的做动作，做完点“完成本组”。没传感器也能玩</div>
+        <div id="visits" class="mode-caption" hidden></div>
         <button id="start" class="primary">开始第 1 课</button>
         <div class="home-links">
           <button id="sound-setting">声音：开</button>
@@ -134,5 +140,12 @@
     </div>
   </main>
   <script type="module" src="./src/lesson/main.js"></script>
+  <script>
+    // PWA 离线：service worker 懒缓存（首次访问后断网可完整玩三课）。
+    // 注册失败静默降级——游戏本身不依赖它。
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
 </body>
 </html>

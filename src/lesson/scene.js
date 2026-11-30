@@ -1,7 +1,13 @@
 import { CANVAS_W, CANVAS_H } from '../config/constants.js';
 import { drawSpriteCached } from '../render/pixel.js';
-import { CUSTOMER_SETS, CUSTOMER_COLORS, LAZY_SETS, LAZY_COLORS, COACH32, COACH_COLORS } from './sprites.js';
+import { CUSTOMER_SETS, CUSTOMER_COLORS, LAZY_SETS, LAZY_COLORS, LAZY_EYES, COACH32, COACH_CHEER, COACH_COLORS } from './sprites.js';
 import { MODE_LABELS } from './lessonData.js';
+import { Particles } from '../render/particles.js';
+
+// 粒子系统单例（固定容量，零逐帧分配）。由 main.js 事件驱动注入爆发，
+// 这里负责 update/draw 与低密度的环境尘埃。
+export const particles = new Particles(220);
+let dustAccumulator = 0;
 
 const FONT = '"PingFang SC","Microsoft YaHei",system-ui,sans-serif';
 const C = {
@@ -33,18 +39,29 @@ function wrapped(ctx,value,x,y,maxWidth,lineHeight,size=20,color=C.text,weight='
   return lines.length;
 }
 
-function background(ctx,now,reduced=false) {
+function background(ctx,now,reduced=false,beatPhase=0) {
   ctx.fillStyle=C.bg; ctx.fillRect(0,0,CANVAS_W,CANVAS_H);
+  // 灯光随 100BPM 呼吸（v3：环境是活的）。beatPhase ∈ [0,1)，衰减包络让每拍
+  // 亮一下再暗下去；reducedMotion 时退回静态中等亮度。
+  const beatGlow = reduced ? 0.35 : 0.22 + 0.18 * Math.max(0, Math.cos(beatPhase * Math.PI * 2));
   const glow=ctx.createRadialGradient(270,180,20,270,180,380);
-  glow.addColorStop(0,'rgba(255,209,102,.20)'); glow.addColorStop(1,'rgba(255,209,102,0)');
+  glow.addColorStop(0,`rgba(255,209,102,${beatGlow})`); glow.addColorStop(1,'rgba(255,209,102,0)');
   ctx.fillStyle=glow; ctx.fillRect(0,0,CANVAS_W,610);
   ctx.fillStyle='#20243A'; roundRect(ctx,36,106,108,142,10); ctx.fill();
   ctx.fillStyle='#10182B'; roundRect(ctx,45,115,90,122,6); ctx.fill();
   ctx.fillStyle='rgba(111,207,223,.22)';
   for(let i=0;i<6;i++) { const px=55+(i*37)%70; const py=125+(i*43)%90; ctx.fillRect(px,py,3,3); }
+  // 窗外一缕月光（v3：深夜街角的方向感）
+  ctx.fillStyle='rgba(111,207,223,.07)';
+  ctx.beginPath(); ctx.moveTo(48,118); ctx.lineTo(132,118); ctx.lineTo(210,318); ctx.lineTo(84,318); ctx.closePath(); ctx.fill();
   ctx.strokeStyle=C.line; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(90,115); ctx.lineTo(90,237); ctx.moveTo(45,176); ctx.lineTo(135,176); ctx.stroke();
   ctx.fillStyle=C.panel; roundRect(ctx,396,126,104,48,8); ctx.fill();
   text(ctx,'来',448,145,13,C.yellow,'bold'); text(ctx,'就 好',448,162,13,C.yellow,'bold');
+  // 吊灯（v3）：画面顶部一盏暖灯，随节拍轻微明暗——这个健身房的"心跳"
+  ctx.strokeStyle='#0D0F1A'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(270,0); ctx.lineTo(270,30); ctx.stroke();
+  ctx.fillStyle='#1A1D30'; ctx.beginPath(); ctx.moveTo(246,30); ctx.lineTo(294,30); ctx.lineTo(284,52); ctx.lineTo(256,52); ctx.closePath(); ctx.fill();
+  ctx.fillStyle=`rgba(255,209,102,${0.5 + beatGlow * 0.8})`;
+  roundRect(ctx,262,52,16,7,3); ctx.fill();
   ctx.fillStyle=C.floor; ctx.fillRect(0,318,CANVAS_W,360);
   ctx.fillStyle=C.line; ctx.fillRect(0,318,CANVAS_W,4);
   ctx.strokeStyle='rgba(184,189,211,.10)'; ctx.lineWidth=2;
@@ -78,6 +95,23 @@ function lazyPose(lazySet, kind, progress, phaseType, lazyStage) {
     return step === 0 ? [lazySet.marchL, 'marchL'] : [lazySet.marchR, 'marchR'];
   }
   return [lazySet.idle, 'idle'];
+}
+
+// 眼睛状态机（v3）：眨眼每 3.2–5.4s 一次、闭眼约 130ms；
+// 视线：阶段1 偶尔偷看阿辰（右），收到动作反馈时看向玩家（左 = 屏幕方向）。
+// 纯时间推导，无状态分配；reducedMotion 时禁用眨眼/视线（保持静态睁眼）。
+function lazyEyeFrame(stage, now, repPulse, reduced) {
+  const eyes = LAZY_EYES[stage];
+  if (!eyes || reduced) return eyes?.center;
+  // 眨眼：相位噪声周期，xorshift 风格的确定性抖动
+  const cycle = 3800 + ((stage * 977) % 1600);
+  const phase = now % cycle;
+  if (phase < 130) return eyes.blink;
+  // 偷看：阶段1 的懒惰怪每 6 秒瞄一眼阿辰（向右），停 700ms
+  if (stage === 1 && (now % 6000) > 4900 && (now % 6000) < 5600) return eyes.lookR;
+  // 动作反馈后的 900ms 它看向玩家方向（左 = 屏幕）——"你刚才那下，它看见了"
+  if (repPulse) return eyes.lookL;
+  return eyes.center;
 }
 
 function characters(ctx, state, now, report = false) {
@@ -172,10 +206,42 @@ function characters(ctx, state, now, report = false) {
     ctx.beginPath(); ctx.ellipse(sx, sy, rx, rx * 0.16, 0, 0, Math.PI * 2); ctx.fill();
   }
 
+  // 眼睛变体：只有 idle 帧换眼（跟练动作帧节奏太快，眨眼反而糊）
+  let lPoseFinal = lPose;
+  let lKeyFinal = lPoseKey;
+  if (lPoseKey === 'idle' && !report) {
+    lPoseFinal = lazyEyeFrame(stage, now, state.repPulse, reduced) || lPose;
+    if (lPoseFinal !== lPose) {
+      lKeyFinal = lPoseFinal === LAZY_EYES[stage].blink ? 'idle-blink'
+        : lPoseFinal === LAZY_EYES[stage].lookL ? 'idle-lookL'
+        : lPoseFinal === LAZY_EYES[stage].lookR ? 'idle-lookR' : 'idle';
+    }
+  }
+
+  // 深蹲挤压拉伸（v3 卡通物理）：阿辰在蹲底压缩 8%、起身瞬间拉伸 5%，
+  // 懒惰怪肩上只随动不形变（它趴着的体态本身就是"被压"）。
+  let squash = null;
+  if (!reduced && cPoseKey === 'squat') {
+    squash = { sx: 1.06, sy: 0.9 };
+  } else if (!reduced && phaseType === 'set' && set?.kind === 'squat') {
+    // 起身段的 15% 窗口给一点回弹拉伸
+    const rebound = progress > 0.78 && progress < 0.93;
+    if (rebound) squash = { sx: 0.97, sy: 1.045 };
+  }
+
+  // 教练欢呼：组完成收束瞬间与转变演出举臂（v3 情绪反馈）
+  const cheering = !reduced && !report && (
+    phaseType === 'setEnd' || phaseType === 'transform'
+    || (phaseType === 'set' && set && state.repPulse
+      && session.totalCurrentReps >= (phase.target || 99) - 0) // 最后一下命中
+  );
+  const coachFrame = cheering ? COACH_CHEER : COACH32;
+  const coachKey = cheering ? 'coach-cheer' : 'coach32';
+
   // 绘制顺序：教练后景 → 阿辰 → 懒惰怪压肩（肩上）/ 或懒惰怪在前景（地面）
-  drawSpriteCached(ctx, COACH32, coachX, coachY, ks, COACH_COLORS, 'coach32');
-  drawSpriteCached(ctx, cPose, customerX, customerY, cs, CUSTOMER_COLORS, `customer-${cPoseKey}`);
-  drawSpriteCached(ctx, lPose, lazyX, lazyY, ls, lazySet.colors, `lazy-s${stage}-${lPoseKey}`);
+  drawSpriteCached(ctx, coachFrame, coachX, coachY, ks, COACH_COLORS, coachKey);
+  drawSpriteCached(ctx, cPose, customerX, customerY, cs, CUSTOMER_COLORS, `customer-${cPoseKey}`, squash);
+  drawSpriteCached(ctx, lPoseFinal, lazyX, lazyY, ls, lazySet.colors, `lazy-s${stage}-${lKeyFinal}`);
 
   // 未拆封的毛巾（1-1 搭在阿辰肩上，之后搭在手臂上）
   ctx.fillStyle = '#FFF4DE';
@@ -226,6 +292,8 @@ function home(ctx,state,now) {
   wrapped(ctx,`教练：“${state.lesson.introCoach}”`,270,368,470,26,18,C.text);
   if(state.memoryLine) wrapped(ctx,state.memoryLine,270,416,470,22,15,C.green);
   else text(ctx,'一分钟正式训练 · 没有失败 · 随时可停',270,420,15,C.dim);
+  // 注：累计会话计数（v3）在 HTML 层 #visits 渲染——canvas 在 y≈451 起
+  // 被 .home-controls 控件区覆盖，画在这里会被按钮压住（踩过坑，勿改回 canvas）。
 }
 
 function ring(ctx,state,phase) {
@@ -234,9 +302,26 @@ function ring(ctx,state,phase) {
   const set=state.session.currentSet;
   const p=Math.min(1,state.session.phaseElapsed/phase.ms);
   ctx.strokeStyle=state.session.currentAssisted?C.cyan:C.green;ctx.lineWidth=9;ctx.beginPath();ctx.arc(270,cy,radius,-Math.PI/2,-Math.PI/2+p*Math.PI*2);ctx.stroke();
-  if(state.mode!=='guided' && !state.reducedMotion) {
+  // 拍点游走（v3：三种模式统一开放——音乐帮所有人对齐节奏，
+  // 以前只给 motion/finger 是对引导模式用户的隐形惩罚）
+  if(!state.reducedMotion) {
     const beatMs=60000/state.lesson.bpm;const beat=(state.session.elapsed%beatMs)/beatMs;const a=-Math.PI/2+beat*Math.PI*2;
-    ctx.fillStyle=C.yellow;ctx.beginPath();ctx.arc(270+Math.cos(a)*radius,cy+Math.sin(a)*radius,7,0,Math.PI*2);ctx.fill();
+    // 拍点呼吸：刚过拍点大、远离拍点小
+    const beatPulse=1+0.5*Math.max(0,1-beat*3);
+    ctx.fillStyle=C.yellow;ctx.beginPath();ctx.arc(270+Math.cos(a)*radius,cy+Math.sin(a)*radius,5.5*beatPulse,0,Math.PI*2);ctx.fill();
+  }
+  // 动作节奏刻度（v3）：把 repMs 映射成环上的刻度，看见"下一次该动"的位置
+  if(set && phase.type==='set') {
+    const repFrac=Math.min(1,set.repMs/phase.ms);
+    ctx.fillStyle='rgba(255,244,222,.30)';
+    const ticks=Math.min(phase.target,24);
+    for(let i=1;i<=ticks;i++){
+      const a=-Math.PI/2+repFrac*i*Math.PI*2;
+      const x1=270+Math.cos(a)*(radius-7),y1=cy+Math.sin(a)*(radius-7);
+      const x2=270+Math.cos(a)*(radius+7),y2=cy+Math.sin(a)*(radius+7);
+      ctx.strokeStyle='rgba(255,244,222,.22)';ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+    }
   }
 }
 
@@ -255,10 +340,21 @@ function center(ctx,state) {
   if(phase?.type==='set' && set) {
     text(ctx,set.label,270,348,34,C.text,'bold');ring(ctx,state,phase);
     text(ctx,`${session.totalCurrentReps} / ${phase.target}`,270,500,state.repPulse&&!state.reducedMotion?94:88,state.repPulse?C.green:C.yellow,'bold');
-    let cue=set.kind==='squat'?'下 —— 上':set.kind==='seated'?'左 —— 右':'左 · 右 · 跟住拍子';
-    if(state.mode==='finger') cue=(set.kind==='march'||set.kind==='seated')?'左右交替点击 / A D':'在画面上向下滑';
-    if(session.currentAssisted) cue='已改引导计数 · 动作不用停';
-    text(ctx,cue,270,674,state.mode==='finger'?23:27,session.currentAssisted?C.cyan:C.text,'bold');
+    // 节奏口令（v3）：跟随动作周期分相显示，不再是静态装饰——
+    // 深蹲前半拍"下"后半拍"上"，踏步跟随左右相位；颜色随相位呼吸。
+    const repProgress=(session.phaseElapsed % set.repMs)/set.repMs;
+    let cue; let cueColor=C.text;
+    if(session.currentAssisted){cue='已改引导计数 · 动作不用停';cueColor=C.cyan;}
+    else if(state.mode==='finger'){cue=(set.kind==='march'||set.kind==='seated')?'左右交替点击 / A D':'在画面上向下滑';}
+    else if(set.kind==='squat'){
+      const downPhase=repProgress<0.5;
+      cue=downPhase?'下 —— 慢慢蹲':'上 —— 起来了';
+      cueColor=downPhase?C.text:C.green;
+    } else {
+      const leftPhase=Math.floor(repProgress*2)%2===0;
+      cue=leftPhase?'左 ——':'—— 右';
+    }
+    text(ctx,cue,270,674,state.mode==='finger'?23:27,session.currentAssisted?C.cyan:cueColor,'bold');
     const leader=(set.customerLead && session.totalCurrentReps>=Math.max(0,phase.target-4))||state.lesson.customerLeadAll;
     text(ctx,leader?'阿辰带拍':'第 '+session.currentSetNumber+' 组 · 不用追拍',270,724,18,leader?C.green:C.dim);return;
   }
@@ -358,7 +454,8 @@ function report(ctx,state,now,forShare=false) {
   ctx.fillStyle='rgba(15,17,28,.78)';ctx.fillRect(0,0,CANVAS_W,CANVAS_H);
   ctx.fillStyle=C.panel;roundRect(ctx,24,40,492,800,20);ctx.fill();
   ctx.strokeStyle=r.earlyExit?C.line:C.yellow;ctx.lineWidth=2;roundRect(ctx,24,40,492,800,20);ctx.stroke();
-  text(ctx,r.earlyExit?'今天到这里':'第 '+r.lessonNumber+' 课完成',270,76,32,r.earlyExit?C.text:C.yellow,'bold');
+  const title=r.earlyExit?'今天到这里':r.lessonNumber===3?'毕业 · 我也能开始':'第 '+r.lessonNumber+' 课完成';
+  text(ctx,title,270,76,32,r.earlyExit?C.text:C.yellow,'bold');
   const gradient=ctx.createLinearGradient(52,104,488,286);gradient.addColorStop(0,'#302B50');gradient.addColorStop(1,'#60503F');
   ctx.fillStyle=gradient;roundRect(ctx,50,104,440,202,14);ctx.fill();
   characters(ctx,{...state,session:null},now,true);
@@ -377,9 +474,27 @@ function report(ctx,state,now,forShare=false) {
   const finger=Object.values(r.fingerReps).reduce((a,b)=>a+b,0);
   const source=r.mode==='finger'?`安静跟拍 ${finger} 次`:r.mode==='guided'?`自主跟练 · 自我记录 ${guided} 次`:`实测 ${measured}${guided?` · 引导 ${guided}`:''}`;
   text(ctx,source,270,462,18,r.assisted?C.cyan:C.dim);
-  ctx.fillStyle='rgba(21,23,38,.6)';roundRect(ctx,50,492,440,60,12);ctx.fill();
+
+  // 逐组明细（v3 升级：诚实来源标记是核心叙事，值得一个明细卡）
+  // 每组一行：完成点 ●/○ + 组名 + 次数 + 来源拆分；提前结束未完成的组也在场
+  ctx.fillStyle='rgba(21,23,38,.6)';roundRect(ctx,50,486,440,66,12);ctx.fill();
+  const rowY = 534;
+  const rowW = 132;
+  r.sets.slice(0, 3).forEach((set, i) => {
+    const cx = 116 + i * 154;
+    ctx.beginPath(); ctx.arc(cx - rowW / 2 + 10, rowY - 4, 5, 0, Math.PI * 2);
+    ctx.fillStyle = set.completed ? C.green : C.line; ctx.fill();
+    text(ctx, set.label, cx - rowW / 2 + 24, rowY, 14, C.dim, 'normal', 'left');
+    const parts = [];
+    if (set.measuredReps) parts.push(`测${set.measuredReps}`);
+    if (set.guidedReps) parts.push(`引${set.guidedReps}`);
+    if (set.fingerReps) parts.push(`拍${set.fingerReps}`);
+    const detail = parts.length ? parts.join(' ') : `${set.reps}`;
+    text(ctx, `${detail}`, cx + rowW / 2 - 2, rowY, 15, set.completed ? C.text : C.dim, 'bold', 'right');
+    text(ctx, `/${set.target}`, cx + rowW / 2 + 22, rowY, 12, C.dim, 'normal', 'right');
+  });
   const rhythm=r.rhythmCv==null?'样本不足时不评价节奏':r.rhythmCv<=.2?'节奏稳，保持自己的速度':'有点急也没关系，不用补拍';
-  text(ctx,`完成 ${r.completedSets}/${r.totalSets} 组 · ${r.mode==='guided'?'不评价节奏':rhythm}`,270,522,16,C.dim);
+  text(ctx,`完成 ${r.completedSets}/${r.totalSets} 组 · ${r.mode==='guided'?'不评价节奏':rhythm}`,270,508,13,C.dim);
   wrapped(ctx,`阿辰：“${r.customerLine}”`,270,584,416,28,20,C.text,'bold');
   wrapped(ctx,`教练：“${r.coachLine}”`,270,650,416,26,17,C.dim);
   if(r.earlyExit) text(ctx,'没有失败。下次不用补，直接再来。',270,710,17,C.green);
@@ -389,11 +504,28 @@ function report(ctx,state,now,forShare=false) {
   if(forShare) text(ctx,'动起来！懒惰怪 · wenye9556.github.io/lazyfit-game',270,814,12,C.dim);
 }
 
+// 节拍相位：训练时锚定课程墙钟（与音乐同源），首页用氛围时钟。
+// 返回 [0,1)，0 = 拍点。
+function beatPhaseOf(state, now) {
+  const beatMs = 60000 / (state.lesson?.bpm || 100);
+  const t = state.session && state.screen !== 'home' ? state.session.elapsed : now % 60000;
+  return (t % beatMs) / beatMs;
+}
+
 export function drawLesson(ctx,state,now=performance.now()) {
-  ctx.clearRect(0,0,CANVAS_W,CANVAS_H);background(ctx,now,state.reducedMotion);
-  if(state.screen==='home'){home(ctx,state,now);return;}
+  // 粒子推进与低密度环境尘埃（v3：健身房的空气是活的）
+  if (state.lastFrameNow != null) particles.update((now - state.lastFrameNow) / 1000);
+  state.lastFrameNow = now;
+  if (!state.reducedMotion && state.screen !== 'report') {
+    dustAccumulator += 1;
+    if (dustAccumulator >= 22) { dustAccumulator = 0; particles.dust(CANVAS_W, 620); }
+  }
+  const beatPhase = beatPhaseOf(state, now);
+  ctx.clearRect(0,0,CANVAS_W,CANVAS_H);background(ctx,now,state.reducedMotion,beatPhase);
+  if(state.screen==='home'){home(ctx,state,now);particles.draw(ctx);return;}
   if(state.screen==='report'&&state.report){report(ctx,state,now);return;}
   topBar(ctx,state);characters(ctx,state,now);center(ctx,state);waveHud(ctx,state);bottom(ctx,state);
+  particles.draw(ctx);
   if(state.stopHoldProgress>0){
     ctx.fillStyle='rgba(255,255,255,.14)';roundRect(ctx,120,884,300,8,4);ctx.fill();
     ctx.fillStyle=C.yellow;roundRect(ctx,120,884,300*state.stopHoldProgress,8,4);ctx.fill();

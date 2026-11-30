@@ -328,6 +328,111 @@ export const LAZY_SETS = {
   3: { idle: LAZY3_IDLE, marchL: LAZY3_MARCH_L, marchR: LAZY3_MARCH_R, colors: LAZY3_COLORS },
 };
 
+// ---------- 眼睛系统（v3 升级：它的眼睛是这个游戏的叙事核心） ----------
+// 不手画三套矩阵，而是程序化生成变体：
+//   blink  —— 眼白(8)包围盒外扩一格全部填身体色(6)，眼睑闭合
+//   lookL/R —— 眼白与瞳孔整簇横移 1px（头不动眼神动，"偷看"感）
+// 眼白簇扫描：'8' 在懒惰怪矩阵里只用于眼白（嘴用 '2'），簇间水平间隔 ≥4 视为双眼。
+function eyeClusters(matrix) {
+  const cells = [];
+  matrix.forEach((row, r) => {
+    for (let c = 0; c < row.length; c++) if (row[c] === '8') cells.push([r, c]);
+  });
+  if (!cells.length) return [];
+  cells.sort((a, b) => a[1] - b[1]);
+  const clusters = [[cells[0]]];
+  for (const cell of cells.slice(1)) {
+    const last = clusters[clusters.length - 1];
+    if (cell[1] - last[last.length - 1][1] >= 4) clusters.push([cell]);
+    else last.push(cell);
+  }
+  return clusters.map((cluster) => {
+    const rows = cluster.map(([r]) => r);
+    const cols = cluster.map(([, c]) => c);
+    return {
+      r0: Math.min(...rows), r1: Math.max(...rows),
+      c0: Math.min(...cols), c1: Math.max(...cols),
+    };
+  });
+}
+
+function writeRows(matrix, edits) {
+  // edits: Map row -> Map col -> char
+  return matrix.map((row, r) => {
+    if (!edits.has(r)) return row;
+    const chars = row.split('');
+    for (const [c, ch] of edits.get(r)) chars[c] = ch;
+    return chars.join('');
+  });
+}
+
+function fillEyeRegion(matrix, box, fill, pad = 1) {
+  const edits = new Map();
+  for (let r = Math.max(0, box.r0 - pad); r <= Math.min(matrix.length - 1, box.r1 + pad); r++) {
+    if (!edits.has(r)) edits.set(r, new Map());
+    for (let c = Math.max(0, box.c0 - pad); c <= Math.min(matrix[r].length - 1, box.c1 + pad); c++) {
+      if (matrix[r][c] === '8' || matrix[r][c] === '2') edits.get(r).set(c, fill);
+    }
+  }
+  return writeRows(matrix, edits);
+}
+
+// 眨眼帧：眼眶范围内所有 8/2 填身体色——闭合的眼睑
+function makeBlink(matrix) {
+  let out = matrix;
+  for (const box of eyeClusters(matrix)) {
+    out = fillEyeRegion(out, { r0: box.r0 - 1, r1: box.r1 + 1, c0: box.c0, c1: box.c1 }, '6', 0);
+  }
+  return out;
+}
+
+// 视线帧：先把眼眶的 8/2 清成身体色，再把簇内容平移 dx 写回
+function makeLook(matrix, dx) {
+  if (!dx) return matrix;
+  const boxes = eyeClusters(matrix);
+  if (!boxes.length) return matrix;
+  // 收集每簇的原始内容
+  const contents = boxes.map((box) => {
+    const rows = [];
+    for (let r = box.r0; r <= box.r1; r++) rows.push(matrix[r].slice(box.c0, box.c1 + 1));
+    return rows;
+  });
+  // 清空眼眶（外扩 1px 容纳平移后的内容）
+  let out = matrix;
+  for (const box of boxes) {
+    out = fillEyeRegion(out, { r0: box.r0, r1: box.r1, c0: box.c0 - 1, c1: box.c1 + 1 }, '6', 0);
+  }
+  // 平移写回
+  const edits = new Map();
+  boxes.forEach((box, bi) => {
+    const rows = contents[bi];
+    rows.forEach((rowStr, ri) => {
+      const r = box.r0 + ri;
+      if (!edits.has(r)) edits.set(r, new Map());
+      for (let ci = 0; ci < rowStr.length; ci++) {
+        const ch = rowStr[ci];
+        if (ch === '8' || ch === '2') {
+          const c = box.c0 + ci + dx;
+          if (c >= 0 && c < matrix[r].length) edits.get(r).set(c, ch);
+        }
+      }
+    });
+  });
+  return writeRows(out, edits);
+}
+
+// 为每阶段生成眼睛变体（仅 idle 帧需要——眨眼/偷看发生在非动作时间）
+export const LAZY_EYES = {};
+for (const stage of [1, 2, 3]) {
+  const base = LAZY_SETS[stage].idle;
+  LAZY_EYES[stage] = {
+    center: base,
+    blink: makeBlink(base),
+    lookL: makeLook(base, -1),
+    lookR: makeLook(base, 1),
+  };
+}
+
 // ---------- 教练（32×32，黄色运动服） ----------
 
 export const COACH32 = [
@@ -371,6 +476,30 @@ export const COACH_COLORS = {
   3: '#FFD166',
   4: '#10131F',
 };
+
+// 教练欢呼帧（v3）：双臂斜举。程序化变体——清掉自然下垂的手臂像素，
+// 沿对角线画举起的袖管(3)与手(2)。组完成/毕业课使用，平时保持安静站姿。
+export const COACH_CHEER = (() => {
+  const rows = COACH32.map((r) => r.split(''));
+  // 清掉垂在身侧的双手（14-17 行的 '2'），躯干宽度保持不变——
+  // 曾按列裁切导致欢呼帧身体变瘦（视觉跳变），只清手就对了。
+  for (let r = 13; r <= 17; r++) {
+    for (let c = 0; c < 32; c++) {
+      if (rows[r][c] === '2' && (c <= 12 || c >= 19)) rows[r][c] = '3';
+    }
+  }
+  // 举臂路径（对角线，从肩到上方；每行两像素厚避免断线）
+  const arms = [
+    // [row, col] 左臂（画面左）
+    [13, 9], [13, 10], [12, 8], [12, 9], [11, 7], [11, 8], [10, 6], [10, 7],
+    [13, 21], [13, 22], [12, 22], [12, 23], [11, 23], [11, 24], [10, 24], [10, 25], // 右臂
+  ];
+  for (const [r, c] of arms) rows[r][c] = '3';
+  // 手（末端皮肤）
+  rows[9][5] = '2'; rows[9][6] = '2';
+  rows[9][25] = '2'; rows[9][26] = '2';
+  return rows.map((r) => r.join(''));
+})();
 
 // 兼容旧引用（motion-test 与其他遗留调用）
 export const CUSTOMER = CUSTOMER_IDLE;

@@ -126,17 +126,22 @@ function padChord(time, freqs, level, type = 'sine') {
   }
 }
 
-function electricPiano(time, freq) {
+function electricPiano(time, freq, voice = null, levelOverride = null) {
+  // 镜像 audio.js electricPiano：voice=SPEC.melody 时主旋律声部
+  // （更长延音/稍亮滤波/独立电平），让动机浮在伴奏电钢上。
+  const base = levelOverride ?? S.ep.level;
+  const decay0 = voice ? voice.decay : S.ep.decay;
+  const lp = voice ? voice.lowpass : S.ep.lowpass;
   addVoice({
-    start: time, dur: S.ep.decay, type: S.ep.type, freq,
-    peak: S.ep.level, attack: S.ep.attack, decay: S.ep.decay,
-    filter: { type: 'lowpass', freq: S.ep.lowpass },
+    start: time, dur: decay0, type: S.ep.type, freq,
+    peak: base, attack: S.ep.attack, decay: decay0,
+    filter: { type: 'lowpass', freq: lp },
   });
   // 三角波泛音给电钢一点"毛边"，不至于太干
   addVoice({
-    start: time, dur: S.ep.decay * 0.8, type: 'triangle', freq,
-    peak: S.ep.overtoneLevel, attack: S.ep.attack, decay: S.ep.decay * 0.8,
-    filter: { type: 'lowpass', freq: S.ep.lowpass },
+    start: time, dur: decay0 * 0.8, type: 'triangle', freq,
+    peak: base * 0.36, attack: S.ep.attack, decay: decay0 * 0.8,
+    filter: { type: 'lowpass', freq: lp },
   });
 }
 
@@ -232,7 +237,7 @@ for (let index = 0; index < totalBeats; index++) {
   for (const ev of arrangeBeat(index, { resting, layers, variant: lesson.number })) {
     const t = time + (ev.delay || 0);
     if (ev.type === 'pad') padChord(t, ev.freqs, ev.level, ev.kind === 'strings' ? 'triangle' : 'sine');
-    else if (ev.type === 'ep') electricPiano(t, ev.freq);
+    else if (ev.type === 'ep') electricPiano(t, ev.freq, ev.melody ? S.melody : null, ev.level);
     else if (ev.type === 'click') clickVoice(t, ev.freq, ev.level);
     else if (ev.type === 'kick') kick(t);
     else if (ev.type === 'bass') bass(t, ev.freq, ev.level);
@@ -272,7 +277,7 @@ for (const layer of events.layers) {
   }
 }
 
-// 转变：留一拍空白 → 解决到 D 大调
+// 转变：留一拍空白 → 解决到 D 大调（分解进入 + 暖底 + 微光，镜像 audio.js）
 {
   const t = events.transformAt;
   for (const f of S.transform.pad.freqs) {
@@ -281,11 +286,26 @@ for (const layer of events.layers) {
       peak: S.transform.pad.level, attack: 0.1, decay: S.transform.pad.duration, bus: 'sfx',
     });
   }
-  for (const f of S.transform.resolve.freqs) {
+  S.transform.resolve.freqs.forEach((f, i) => {
     addVoice({
-      start: t + S.transform.gapSeconds + S.transform.resolve.delay, dur: S.transform.resolve.duration,
+      start: t + S.transform.gapSeconds + S.transform.resolve.delay + i * (S.transform.arpeggioSpread || 0),
+      dur: S.transform.resolve.duration,
       type: S.transform.resolve.type, freq: f, peak: S.transform.resolve.level, attack: 0.1,
       decay: S.transform.resolve.duration, bus: 'sfx',
+    });
+  });
+  if (S.transform.sub) {
+    addVoice({
+      start: t + S.transform.gapSeconds + S.transform.sub.delay, dur: S.transform.sub.duration,
+      type: 'sine', freq: S.transform.sub.freq, peak: S.transform.sub.level,
+      attack: S.transform.sub.attack, decay: S.transform.sub.duration, bus: 'sfx',
+    });
+  }
+  if (S.transform.shimmer) {
+    addVoice({
+      start: t + S.transform.gapSeconds + S.transform.shimmer.delay, dur: S.transform.shimmer.duration,
+      type: 'sine', freq: S.transform.shimmer.freq, peak: S.transform.shimmer.level,
+      attack: S.transform.shimmer.attack, decay: S.transform.shimmer.duration, bus: 'sfx',
     });
   }
 }
@@ -477,6 +497,18 @@ checks.push(['峰值安全（< 0.95）', peak < 0.95, `peak=${peak.toFixed(3)}`]
 const kickLow = goertzel(out, 60, 17.0, 0.3);
 const kickLowBefore = goertzel(out, 60, 6.0, 0.3);
 checks.push(['第一组完成后低频鼓进入', kickLow > kickLowBefore * 1.5, `after=${kickLow.toFixed(4)} before=${kickLowBefore.toFixed(4)}`]);
+
+// 7. 主旋律动机在场（v3）：D5 587.33Hz 必须在 hook 小节（bar4，层1后）的
+//    频谱里可测。layer1 在第一组完成后进入（16.2s 后），之后第一个 bar4
+//    边界从节拍网格推：bar 起点 = index*0.6 且 index%32==16（bar4 = 第 16 拍起）
+let hookBarStart = 0;
+for (let i = 0; i * beatDur < events.transformAt; i++) {
+  if (i % 32 === 16 && i * beatDur > 17) { hookBarStart = i * beatDur; break; }
+}
+if (!hookBarStart) hookBarStart = 9.6 + Math.ceil((17 - 9.6) / 19.2) * 19.2;
+const d5Amp = goertzel(out, 587.33, hookBarStart + 0.08, 0.4);
+const c5Amp = goertzel(out, 523.25, hookBarStart + 1.85, 0.4); // 动机第 4 音 C5（beat3）
+checks.push(['主旋律动机在场（bar4 hook 的 D5/C5 可测）', d5Amp > 0.004 && c5Amp > 0.003, `D5=${d5Amp.toFixed(4)} C5=${c5Amp.toFixed(4)} @${hookBarStart.toFixed(1)}s`]);
 
 let allPass = true;
 for (const [name, pass, detail] of checks) {

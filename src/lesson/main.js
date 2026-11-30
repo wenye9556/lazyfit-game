@@ -2,7 +2,7 @@ import { CANVAS_W, CANVAS_H } from '../config/constants.js';
 import { LESSONS, getLesson, getNextLesson, getLessonVariant, BODY_MODE_LABELS } from './lessonData.js';
 import { LessonSession } from './session.js';
 import { LessonAudio } from './audio.js';
-import { drawLesson, renderShareCard } from './scene.js';
+import { drawLesson, renderShareCard, particles } from './scene.js';
 import { LessonInput } from './input.js';
 import { loadMemory, saveReport, saveSettings, memoryIntroLine } from './memory.js';
 import { MotionController } from '../core/motionController.js';
@@ -103,6 +103,12 @@ function updateUI() {
     finger: '手指跟节奏点屏幕（深蹲下滑、踏步左右点）。是"跟拍"成绩，不算训练',
   };
   $('mode-caption').textContent = captions[state.mode];
+  // 累计足迹（v3）：只陈述事实的温暖计数——来过的每一次都算数
+  const visits = $('visits');
+  if (visits) {
+    visits.hidden = !(state.totalSessions > 1);
+    visits.textContent = state.totalSessions > 1 ? `你已经来过 ${state.totalSessions} 次 · 每一次都算数` : '';
+  }
 }
 
 function selectLesson(id) {
@@ -141,6 +147,7 @@ function cleanup() {
   state.stopHoldStart = 0;
   state.lastCue = '';
   state.lowConfidence = 0;
+  particles.clear();
 }
 
 async function startLesson() {
@@ -230,6 +237,8 @@ function beginSession() {
       if (phase.type === 'transform') {
         state.motion?.stop();
         state.audio?.transform();
+        // 转变微光（v3）：它不再是负担，是向上飘的东西
+        if (!state.reducedMotion) particles.glowRise(250, 300, 22);
       } else if (['prep', 'set'].includes(phase.type) && state.mode === 'motion') {
         const kind = session.currentSet?.kind;
         if (kind === 'squat' || kind === 'march') state.motion?.track(kind);
@@ -243,6 +252,11 @@ function beginSession() {
         state.audio?.rep(detail.source);
         if (navigator.vibrate) navigator.vibrate(10);
       }
+      // 动作确认星光（v3）：计数环中心一小簇，颜色区分实测/引导/跟拍
+      if (!state.reducedMotion) {
+        const color = detail.source === 'measured' ? '#63D6A4' : detail.source === 'finger' ? '#6FCFDF' : '#FFD166';
+        particles.burst(270, 500, color, detail.source === 'measured' ? 9 : 6);
+      }
       showStatus(`${state.mode === 'finger' ? '跟拍' : detail.source === 'guided' ? '引导' : '数到了'} ${reps}/${target}`, 700);
       updateUI();
     },
@@ -252,12 +266,15 @@ function beginSession() {
     },
     onSetComplete(result) {
       if (result.completed) state.audio?.addLayer(session.completedSets);
+      // 组完成彩纸（v3）：完成才放，没完成不放——庆祝真实发生的事
+      if (result.completed && !state.reducedMotion) particles.confetti(270, 420, session.completedSets >= 3 ? 34 : 24);
       showStatus(`${result.label}：${result.reps}/${result.target}，这组到了。`, 1600);
       updateUI();
     },
     onFinish(report) {
       state.report = report;
       saveReport(report);
+      state.totalSessions = loadMemory().sessions || 0;
       state.memoryLine = currentMemoryLine();
       state.motion?.stop();
       // 正常完成时让转变解决和弦（2.3s）播完再停，不要腰斩"留一拍空白后的解决"
@@ -500,6 +517,7 @@ function frame(now, scheduleNext = true) {
 }
 
 state.memoryLine = currentMemoryLine();
+state.totalSessions = memory.sessions || 0;
 resize();
 updateUI();
 showStatus('');

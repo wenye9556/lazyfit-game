@@ -21,7 +21,7 @@ export function drawSprite(ctx, sprite, x, y, scale, colors = DEFAULT_COLORS) {
   }
 }
 
-export function drawSpriteCached(ctx, sprite, x, y, scale, colors = DEFAULT_COLORS, key = '') {
+export function drawSpriteCached(ctx, sprite, x, y, scale, colors = DEFAULT_COLORS, key = '', opts = null) {
   if (typeof document === 'undefined') {
     drawSprite(ctx, sprite, x, y, scale, colors);
     return;
@@ -34,6 +34,17 @@ export function drawSpriteCached(ctx, sprite, x, y, scale, colors = DEFAULT_COLO
     image.height = Math.ceil(sprite.length * scale);
     drawSprite(image.getContext('2d'), sprite, 0, 0, scale, colors);
     cache.set(cacheKey, image);
+  }
+  // 挤压拉伸（可选）：锚点在精灵底部中心——深蹲压缩时脚不离开地面
+  if (opts && (opts.sx !== 1 || opts.sy !== 1)) {
+    const sx = opts.sx ?? 1;
+    const sy = opts.sy ?? 1;
+    const w = image.width * sx;
+    const h = image.height * sy;
+    const dx = x + (image.width - w) / 2;
+    const dy = y + (image.height - h); // 底部对齐
+    ctx.drawImage(image, Math.round(dx), Math.round(dy), Math.round(w), Math.round(h));
+    return;
   }
   ctx.drawImage(image, Math.round(x), Math.round(y));
 }

@@ -81,6 +81,19 @@ test('完整课程写入毕业进度，提前结束不写完成标记', () => {
   assert.equal(loadMemory(earlyStorage).completed['1-1'], undefined);
 });
 
+test('累计会话计数只增不减，提前结束也算数（没有失败原则）', () => {
+  const storage = makeStorage();
+  saveReport(makeReport(), storage);
+  saveReport(makeReport({ earlyExit: true, completedSets: 1, totalReps: 6 }), storage);
+  const memory = loadMemory(storage);
+  assert.equal(memory.sessions, 2, '两次训练（含提前结束）都应计数');
+  assert.equal(memory.totalRepsAll, 35 + 6);
+  // 旧版存档没有 sessions 字段：读取不崩溃、从 0 起算
+  const legacy = makeStorage();
+  legacy.setItem('lazyfit.memory.v2', JSON.stringify({ lessons: {}, completed: {}, settings: {} }));
+  assert.equal(loadMemory(legacy).sessions, 0);
+});
+
 test('台词不含违禁评价（姿势/体力/卡路里/蹲了一半）', () => {
   const storage = makeStorage();
   saveReport(makeReport({ rhythmCv: 0.14 }), storage);

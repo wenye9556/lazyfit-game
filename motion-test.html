@@ -309,6 +309,8 @@
       <div><span>重力冻结</span><strong id="frozen">否</strong></div>
       <div><span>平均周期</span><strong id="avgInterval">-- ms</strong></div>
       <div><span>平均置信度</span><strong id="confidence">--</strong></div>
+      <div><span>重锚定</span><strong id="reanchors">0 次</strong></div>
+      <div><span>静止窗</span><strong id="stillms">-- ms</strong></div>
     </div>
 
     <div class="actions">
@@ -531,6 +533,10 @@
       }
       $('baseline').textContent = pipeline.baseline ? pipeline.baseline.toFixed(2) : '--';
       $('frozen').textContent = pipeline.gravityFrozen ? '是' : '否';
+      // v3 遥测：重锚定次数与当前连续静止窗——真机调试"翻转手机后是否被纠正"
+      // 的关键可观测性。重锚定 >0 说明在线鲁棒层正在工作。
+      if ($('reanchors')) $('reanchors').textContent = (pipeline.reanchors || 0) + ' 次';
+      if ($('stillms')) $('stillms').textContent = pipeline.stillMs ? Math.round(pipeline.stillMs) + ' ms' : '-- ms';
 
       if (app.reps.length >= 2) {
         const intervals = [];

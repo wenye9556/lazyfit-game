@@ -90,7 +90,7 @@ export class LessonAudio {
     for (const ev of arrangeBeat(index, { resting: this.resting, layers, variant: this.variant })) {
       const t = time + (ev.delay || 0);
       if (ev.type === 'pad') this.chord(t, ev.freqs, SPEC.pad.duration, ev.level, ev.kind === 'strings' ? 'triangle' : 'sine', this.musicBus);
-      else if (ev.type === 'ep') this.electricPiano(t, ev.freq);
+      else if (ev.type === 'ep') this.electricPiano(t, ev.freq, ev.melody ? SPEC.melody : null, ev.level);
       else if (ev.type === 'click') this.click(t, ev.freq, ev.level);
       else if (ev.type === 'kick') this.kick(t);
       else if (ev.type === 'bass') this.bass(t, ev.freq, ev.level);
@@ -99,18 +99,23 @@ export class LessonAudio {
     }
   }
 
-  electricPiano(time, frequency) {
+  electricPiano(time, frequency, voice = null, levelOverride = null) {
     if (!this.ctx) return;
-    // 正弦主体 + 三角波泛音的 lo-fi 电钢（musicSpec SSOT）
-    for (const [type, level, decayScale] of [['sine', SPEC.ep.level, 1], ['triangle', SPEC.ep.overtoneLevel, 0.8]]) {
+    // 正弦主体 + 三角波泛音的 lo-fi 电钢（musicSpec SSOT）。
+    // voice 传 SPEC.melody 时：主旋律声部——更长延音、稍亮的滤波、独立电平，
+    // 让动机线条"浮"在伴奏电钢上而不打架。
+    const base = levelOverride ?? SPEC.ep.level;
+    const decay0 = voice ? voice.decay : SPEC.ep.decay;
+    const lp = voice ? voice.lowpass : SPEC.ep.lowpass;
+    for (const [type, level, decayScale] of [['sine', base, 1], ['triangle', base * 0.36, 0.8]]) {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       const filter = this.ctx.createBiquadFilter();
       osc.type = type;
       osc.frequency.value = frequency;
       filter.type = 'lowpass';
-      filter.frequency.value = SPEC.ep.lowpass;
-      const decay = SPEC.ep.decay * decayScale;
+      filter.frequency.value = lp;
+      const decay = decay0 * decayScale;
       gain.gain.setValueAtTime(0.0001, time);
       gain.gain.exponentialRampToValueAtTime(level, time + SPEC.ep.attack);
       gain.gain.exponentialRampToValueAtTime(0.0001, time + decay);
@@ -136,11 +141,11 @@ export class LessonAudio {
     this.vinylSource = source;
   }
 
-  chord(time, frequencies, duration, level, type, bus = this.musicBus) {
+  chord(time, frequencies, duration, level, type, bus = this.musicBus, attack = 0.1) {
     if (!this.ctx || !bus) return;
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.exponentialRampToValueAtTime(Math.max(level, 0.0002), time + 0.1);
+    gain.gain.exponentialRampToValueAtTime(Math.max(level, 0.0002), time + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
     gain.connect(bus);
     for (const frequency of frequencies) {
@@ -302,8 +307,19 @@ export class LessonAudio {
     this.transforming = true;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     const now = this.ctx.currentTime;
-    this.chord(now + 0.6, [146.83, 185, 220], 2.3, 0.075, 'sine', this.sfxBus);
-    this.chord(now + 0.65, [293.66, 369.99, 440], 2.2, 0.035, 'triangle', this.sfxBus);
+    const T = SPEC.transform;
+    // 小调垫（Dm 世界）先铺开
+    this.chord(now + T.gapSeconds, T.pad.freqs, T.pad.duration, T.pad.level, T.pad.type, this.sfxBus);
+    // 解决和弦分解进入（v3）：D 大调三音一格一格亮起，像头带一格一格戴好
+    T.resolve.freqs.forEach((freq, i) => {
+      this.chord(
+        now + T.gapSeconds + T.resolve.delay + i * (T.arpeggioSpread || 0),
+        [freq], T.resolve.duration, T.resolve.level, T.resolve.type, this.sfxBus,
+      );
+    });
+    // D2 暖底 + D6 微光（v3）：落地的重量感与睁眼的光
+    if (T.sub) this.chord(now + T.gapSeconds + T.sub.delay, [T.sub.freq], T.sub.duration, T.sub.level, 'sine', this.sfxBus, T.sub.attack);
+    if (T.shimmer) this.chord(now + T.gapSeconds + T.shimmer.delay, [T.shimmer.freq], T.shimmer.duration, T.shimmer.level, 'sine', this.sfxBus, T.shimmer.attack);
     this.musicBus.gain.setTargetAtTime(0.18, now, 0.2);
     // 黑胶噪随音乐层一起退出
     try { this.vinylSource?.stop(now + 0.4); } catch { /* already stopped */ }

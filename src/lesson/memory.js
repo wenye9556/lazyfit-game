@@ -17,6 +17,8 @@ export function loadMemory(storage) {
     return {
       lessons: data.lessons || {},
       completed: data.completed || {},
+      sessions: data.sessions || 0,
+      totalRepsAll: data.totalRepsAll || 0,
       settings: { sound: true, voice: true, reducedMotion: false, ...(data.settings || {}) },
     };
   } catch {
@@ -48,6 +50,10 @@ export function saveReport(report, storage) {
       ? report.sets[report.sets.length - 1].label : null,
     rhythmCv: report.rhythmCv ?? null,
   };
+  // 累计会话计数（v3）：只增不减、不看天数——"没有失败"原则下，
+  // 连击计数是对中断者的隐形惩罚，累计数只陈述事实。
+  memory.sessions = (memory.sessions || 0) + 1;
+  memory.totalRepsAll = (memory.totalRepsAll || 0) + (report.totalReps || 0);
   if (!report.earlyExit && report.completedSets >= report.totalSets) {
     memory.completed[report.lessonId] = true;
   }
