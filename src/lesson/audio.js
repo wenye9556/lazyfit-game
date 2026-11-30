@@ -25,20 +25,24 @@ export class LessonAudio {
 
   async start() {
     try {
+      const miniGame = typeof tt !== 'undefined' && typeof tt.getAudioContext === 'function';
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error('Web Audio unavailable');
-      this.ctx = new AudioContextClass();
+      if (!miniGame && !AudioContextClass) throw new Error('Web Audio unavailable');
+      this.ctx = miniGame ? tt.getAudioContext() : new AudioContextClass();
       await Promise.race([
-        this.ctx.resume(),
+        Promise.resolve(this.ctx.resume ? this.ctx.resume() : null),
         new Promise((resolve) => setTimeout(resolve, 400)),
       ]);
-      if (this.ctx.state !== 'running') throw new Error('AudioContext 未获得播放权限');
-      const compressor = this.ctx.createDynamicsCompressor();
-      compressor.threshold.value = -12;
-      compressor.knee.value = 12;
-      compressor.ratio.value = 8;
-      compressor.attack.value = 0.003;
-      compressor.release.value = 0.2;
+      if (this.ctx.state && this.ctx.state !== 'running') throw new Error('AudioContext 未获得播放权限');
+      // 抖音小游戏的 WebAudio 子集不保证有动态压缩器；缺失时直接连到 destination。
+      const compressor = this.ctx.createDynamicsCompressor ? this.ctx.createDynamicsCompressor() : null;
+      if (compressor) {
+        compressor.threshold.value = -12;
+        compressor.knee.value = 12;
+        compressor.ratio.value = 8;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.2;
+      }
       this.master = this.ctx.createGain();
       this.master.gain.value = this.muted ? 0.0001 : 0.72;
       this.musicBus = this.ctx.createGain();
@@ -47,7 +51,8 @@ export class LessonAudio {
       this.sfxBus.gain.value = 0.85;
       this.musicBus.connect(this.master);
       this.sfxBus.connect(this.master);
-      this.master.connect(compressor).connect(this.ctx.destination);
+      if (compressor) this.master.connect(compressor).connect(this.ctx.destination);
+      else this.master.connect(this.ctx.destination);
       this.noiseBuffer = this.createNoise();
       this.running = true;
       this.nextTime = this.ctx.currentTime + 0.12;
@@ -76,7 +81,8 @@ export class LessonAudio {
   }
 
   schedule() {
-    if (!this.running || !this.ctx || this.transforming || this.ctx.state !== 'running') return;
+    if (!this.running || !this.ctx || this.transforming) return;
+    if (this.ctx.state && this.ctx.state !== 'running') return;
     while (this.nextTime < this.ctx.currentTime + 0.12) {
       this.scheduleBeat(this.beatIndex, this.nextTime);
       this.beatIndex += 1;
@@ -284,13 +290,15 @@ export class LessonAudio {
 
   pause() {
     if ('speechSynthesis' in window) speechSynthesis.pause();
-    if (this.ctx?.state === 'running') this.ctx.suspend().catch(() => {});
+    try { this.ctx?.suspend?.(); } catch { /* 小游戏可能不支持 suspend */ }
   }
 
   resume() {
     const ctx = this.ctx;
-    if (ctx?.state === 'suspended') {
-      ctx.resume().then(() => { if (this.ctx === ctx) this.nextTime = ctx.currentTime + 0.08; }).catch(() => {});
+    if (ctx?.resume) {
+      Promise.resolve(ctx.resume())
+        .then(() => { if (this.ctx === ctx) this.nextTime = ctx.currentTime + 0.08; })
+        .catch(() => {});
     }
     if ('speechSynthesis' in window) speechSynthesis.resume();
   }
@@ -335,6 +343,8 @@ export class LessonAudio {
     const ctx = this.ctx;
     try { this.master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04); } catch { /* closing */ }
     this.ctx = null;
+    // 抖音的 AudioContext 是平台共享对象，关闭后无法再次获取；只淡出，不 close。
+    if (typeof tt !== 'undefined' && typeof tt.getAudioContext === 'function') return;
     setTimeout(() => { if (ctx.state !== 'closed') ctx.close().catch(() => {}); }, 180);
   }
 }

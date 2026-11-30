@@ -575,6 +575,7 @@ if (['localhost', '127.0.0.1'].includes(location.hostname) || new URLSearchParam
       setResults: state.session?.setResults?.length ?? 0,
       finished: Boolean(state.session?.finished),
       phaseElapsed: state.session?.phaseElapsed ?? 0,
+      elapsed: state.session?.elapsed ?? 0,
       paused: Boolean(state.session?.paused),
       wallAnchor: state.session?.wallAnchor ?? 0,
       lastFrameAt,

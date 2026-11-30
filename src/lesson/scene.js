@@ -468,7 +468,7 @@ function report(ctx,state,now,forShare=false) {
     const [label, unit] = kindNames[kind] || [kind, '次'];
     return `${label} ${count} ${unit}`;
   }).join(' · ');
-  text(ctx,countText || '今天，来过了',270,424,23,C.text,'bold',420);
+  text(ctx,countText || '今天，来过了',270,424,23,C.text,'bold','center',420);
   const measured=Object.values(r.measuredReps).reduce((a,b)=>a+b,0);
   const guided=Object.values(r.guidedReps).reduce((a,b)=>a+b,0);
   const finger=Object.values(r.fingerReps).reduce((a,b)=>a+b,0);

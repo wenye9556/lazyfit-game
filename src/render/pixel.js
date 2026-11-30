@@ -28,12 +28,22 @@ export function drawSpriteCached(ctx, sprite, x, y, scale, colors = DEFAULT_COLO
   }
   const cacheKey = `${key}:${scale}:${Object.values(colors).join(',')}`;
   let image = cache.get(cacheKey);
+  if (image === undefined) {
+    try {
+      image = document.createElement('canvas');
+      image.width = Math.ceil(Math.max(...sprite.map((row) => row.length)) * scale);
+      image.height = Math.ceil(sprite.length * scale);
+      drawSprite(image.getContext('2d'), sprite, 0, 0, scale, colors);
+      cache.set(cacheKey, image);
+    } catch {
+      // 小游戏离屏画布不可用时退回逐像素绘制，保证游戏可玩。
+      image = null;
+      cache.set(cacheKey, null);
+    }
+  }
   if (!image) {
-    image = document.createElement('canvas');
-    image.width = Math.ceil(Math.max(...sprite.map((row) => row.length)) * scale);
-    image.height = Math.ceil(sprite.length * scale);
-    drawSprite(image.getContext('2d'), sprite, 0, 0, scale, colors);
-    cache.set(cacheKey, image);
+    drawSprite(ctx, sprite, x, y, scale, colors);
+    return;
   }
   // 挤压拉伸（可选）：锚点在精灵底部中心——深蹲压缩时脚不离开地面
   if (opts && (opts.sx !== 1 || opts.sy !== 1)) {

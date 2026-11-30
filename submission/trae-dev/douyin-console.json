@@ -1,0 +1,552 @@
+﻿{
+  "ok": true,
+  "result": [
+    {
+      "column": 0,
+      "level": "error",
+      "line": 0,
+      "messageText": " [!] 模拟器启动过程中加载失败，可能对功能产生影响，请刷新或退出重试\n错误详情：appid 不存在，请检查",
+      "type": "error"
+    },
+    {
+      "column": 5973,
+      "level": "info",
+      "line": 1,
+      "messageText": "[TMG] use engine:  helium",
+      "stackTrace": "    at <anonymous> (http://127.0.0.1:7044/core/4.33.0.1/tmg-core.js:1:5973)\n    at <anonymous> (http://127.0.0.1:7044/core/4.33.0.1/tmg-core.js:1:1625635)\n    at 2 (http://127.0.0.1:7044/core/4.33.0.1/tmg-core.js:1:1632943)",
+      "type": "info",
+      "url": "http://127.0.0.1:7044/core/4.33.0.1/tmg-core.js"
+    },
+    {
+      "column": 0,
+      "level": "verbose",
+      "line": 1,
+      "messageText": "Added non-passive event listener to a scroll-blocking 'touchstart' event. Consider marking event handler as 'passive' to make the page more responsive. See https://www.chromestatus.com/feature/5745543795965952",
+      "stackTrace": "    at <anonymous> (blob:http://127.0.0.1:7044/4f13c1db-0bfe-4d14-94dd-fe1d02cc45bd:1:210632)\n    at _addCanvasEventHandler (blob:http://127.0.0.1:7044/4f13c1db-0bfe-4d14-94dd-fe1d02cc45bd:1:210617)\n    at ve (blob:http://127.0.0.1:7044/4f13c1db-0bfe-4d14-94dd-fe1d02cc45bd:1:210014)",
+      "type": "log",
+      "url": "blob:http://127.0.0.1:7044/4f13c1db-0bfe-4d14-94dd-fe1d02cc45bd"
+    },
+    {
+      "column": 0,
+      "level": "verbose",
+      "line": 1,
+      "messageText": "Added non-passive event listener to a scroll-blocking 'touchmove' event. Consider marking event handler as 'passive' to make the page more responsive. See https://www.chromestatus.com/feature/5745543795965952",
+      "stackTrace": "    at <anonymous> (blob:http://127.0.0.1:7044/4f13c1db-0bfe-4d14-94dd-fe1d02cc45bd:1:210632)\n    at _addCanvasEventHandler (blob:http://127.0.0.1:7044/4f13c1db-0bfe-4d14-94dd-fe1d02cc45bd:1:210617)\n    at ve (blob:http://127.0.0.1:7044/4f13c1db-0bfe-4d14-94dd-fe1d02cc45bd:1:210014)",
+      "type": "log",
+      "url": "blob:http://127.0.0.1:7044/4f13c1db-0bfe-4d14-94dd-fe1d02cc45bd"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"action\",\"screen\":\"home\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"id\":\"start\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at activate (game.js:2552:8)\n    at _loop (game.js:2790:31)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"start-lesson\",\"screen\":\"home\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"bodyMode\":\"standing\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at eval (game.js:4834:24)\n    at step (game.js:254:22)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"audio\",\"screen\":\"home\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"available\":true}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at eval (game.js:4862:24)\n    at step (game.js:254:22)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"session-start\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at beginSession (game.js:2484:8)\n    at eval (game.js:4880:24)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"intro\",\"setIndex\":null}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at enterPhase (game.js:3215:97)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"prep\",\"setIndex\":0}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"set\",\"setIndex\":0}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":1,\"target\":5,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":2,\"target\":5,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":3,\"target\":5,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":4,\"target\":5,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":5,\"target\":5,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"set-complete\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"label\":\"深蹲\",\"reps\":5,\"target\":5,\"completed\":true}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onSetComplete (game.js:2449:16)\n    at recordCurrentSet (game.js:3187:87)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"setEnd\",\"setIndex\":0}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"rest\",\"setIndex\":1}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"prep\",\"setIndex\":2}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"set\",\"setIndex\":2}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":1,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":2,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":3,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":4,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":5,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":6,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":7,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":8,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":9,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":10,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":11,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":12,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":13,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":14,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":15,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":16,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":17,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":18,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":19,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":20,\"target\":20,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"set-complete\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"label\":\"原地踏步\",\"reps\":20,\"target\":20,\"completed\":true}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onSetComplete (game.js:2449:16)\n    at recordCurrentSet (game.js:3187:87)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"setEnd\",\"setIndex\":2}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"rest\",\"setIndex\":3}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"prep\",\"setIndex\":4}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"set\",\"setIndex\":4}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":1,\"target\":10,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":2,\"target\":10,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":3,\"target\":10,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":4,\"target\":10,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":5,\"target\":10,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":6,\"target\":10,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":7,\"target\":10,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":8,\"target\":10,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":9,\"target\":10,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"rep\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"reps\":10,\"target\":10,\"source\":\"guided\"}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onRep (game.js:2425:16)\n    at addRep (game.js:3119:79)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"set-complete\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"label\":\"一起踏步\",\"reps\":10,\"target\":10,\"completed\":true}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onSetComplete (game.js:2449:16)\n    at recordCurrentSet (game.js:3187:87)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"setEnd\",\"setIndex\":4}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"transform\",\"setIndex\":null}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"phase\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"type\":\"report\",\"setIndex\":null}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onPhase (game.js:2412:16)\n    at advance (game.js:3207:81)",
+      "type": "log",
+      "url": "game.js"
+    },
+    {
+      "column": 20,
+      "level": "info",
+      "line": 2336,
+      "messageText": "[LZ]{\"event\":\"finish\",\"screen\":\"playing\",\"mode\":\"guided\",\"lessonId\":\"1-1\",\"completedSets\":3,\"totalSets\":3,\"earlyExit\":false}",
+      "stackTrace": "    at probe (game.js:2336:20)\n    at onFinish (game.js:2462:16)\n    at finish (game.js:3257:82)",
+      "type": "log",
+      "url": "game.js"
+    }
+  ]
+}
